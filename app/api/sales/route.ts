@@ -1,7 +1,8 @@
 import { isAuthorized } from "@/lib/auth";
 import { DailyLimitError } from "@/lib/dailyLimit";
-import { parsePriceRequest, priceResult, resolveRequest } from "@/lib/tcgGrading/price";
-import { searchGradedSales, soldSourceFromEnv } from "@/lib/tcgGrading/soldSearch";
+import { usdToGbp } from "@/lib/tcgGrading/market";
+import { parsePriceRequest, priceResult, rawReference, resolveRequest } from "@/lib/tcgGrading/price";
+import { searchGradedSalesBatch, soldSourceFromEnv } from "@/lib/tcgGrading/soldSearch";
 
 // A synchronous Apify run takes 20–90 seconds.
 export const maxDuration = 180;
@@ -23,8 +24,10 @@ export async function POST(request: Request) {
   try {
     const found = await resolveRequest(item);
     if (!found) return Response.json({ error: "That card version could not be found at its source." }, { status: 404 });
-    const search = await searchGradedSales(source, found.keyword, item.market);
-    return Response.json(priceResult(found.resolved, item.language, found.keyword, search, item.market));
+    // Graded and ungraded sales for the card, both cached for 12 hours.
+    const [search, rawSearch] = await searchGradedSalesBatch(source, [found.keyword, found.rawKeyword], item.market);
+    const reference = item.language === "english" ? await rawReference(found.resolved.version.rawMarketUsd, item.market, usdToGbp) : null;
+    return Response.json(priceResult(found.resolved, item.language, found.keyword, search, item.market, { keyword: found.rawKeyword, search: rawSearch, reference }));
   } catch (error) {
     if (error instanceof DailyLimitError) return Response.json({ error: error.message }, { status: 429 });
     return Response.json({ error: error instanceof Error ? error.message : "The sold-price search failed." }, { status: 502 });

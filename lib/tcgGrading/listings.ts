@@ -30,6 +30,8 @@ export type SoldRow = {
   /** Set when soldPrice is the accepted Best Offer, not the asking price. */
   bestOfferPaid?: boolean | null;
   askingPrice?: string | number | null;
+  /** Where the item shipped from, as the marketplace shows it. */
+  location?: string | null;
 };
 
 /** What the listing has to match. Built server-side from the card record. */
@@ -47,6 +49,8 @@ export type CardTarget = {
   mustMention?: string[];
   /** Currency the market's sales are in; anything else is left out. Default USD. */
   currency?: string;
+  /** The card's printed rarity code (One Piece: SEC, SR, R...), to catch fakes sold as another rarity. */
+  rarity?: string | null;
 };
 
 export type Grade = { company: Company; grade: number; label: string };
@@ -123,6 +127,20 @@ const NOT_A_GRADED_COPY: Array<[RegExp, string]> = [
   [/\b(?:miscut|misprint|error|off-?center\s+error|crimp)\b/i, "error card (separate market)"],
 ];
 
+// Raw (ungraded) copies: what is not a single card, and conditions that
+// aren't near mint. Found in a live eBay raw search for Umbreon VMAX 215/203
+// (stickers, a rug, a blanket, binder inserts, fan art, a 'Damaged' copy).
+const NOT_A_SINGLE_CARD: Array<[RegExp, string]> = [
+  [/\b(?:lot|bundle|set\s+of|x\s?[2-9]\b|[2-9]\s?x\b|cards?\s+lot|collection(?!\s+card))\b/i, "multi-card lot"],
+  [/\b(?:prox+y+|custom|orica|fan\s*art|fake|replica|metal\s+card|gold\s+card|reprint\s+card|novelty|collection\s+card|collectors?\s+card\s+(?:copy|art)|unofficial)\b/i, "not a genuine card"],
+  [/\b(?:sticker|decal|rug|carpet|blanket|plush|poster|art\s+print|canvas|framed|frame|binder|insert|sleeves?|playmat|play\s+mat|figure|figurine|key\s*chain|keyring|pin\s+badge|magnet|mug|t-?shirt|hoodie|phone\s+case|card\s+case|display\s+case|stand|acrylic|coin|code\s+card|online\s+code|digital|jumbo|oversized|coaster|puzzle|lamp|light\s*box|empty|wrapper|booster\s+(?:pack|box)|sealed|etb|tin)\b/i, "not a single card (merchandise, accessory or sealed product)"],
+  [/\b(?:signed|autograph\w*)\b/i, "signed copy (separate market)"],
+  [/\b(?:serial(?:ized|ised)?|top\s+prize)\b/i, "serialized prize card (separate market)"],
+  [/\b(?:miscut|misprint|error|crimp)\b/i, "error card (separate market)"],
+];
+const RAW_CONDITION_CODES = /(?:^|[\s([/-])(?:LP|MP|HP|DMG|PL)(?=$|[\s)\]/,.-])/;
+const RAW_NOT_NEAR_MINT = /\b(?:damaged|dmg|heavily\s+played|moderately\s+played|lightly\s+played|played|poor\s+condition|crease[sd]?|bent|water\s+damage|torn|ripped|dented|scratche?d?|whitening|please\s+read|read\s+description|as\s+is)\b/i;
+
 const OTHER_LANGUAGES = /\b(?:chinese|simplified|traditional|chn|korean|kor|german|deutsch|ger|deu|french|fran[cç]ais|fra|italian|italiano|ita|spanish|espa[nñ]ol|spa|esp|portuguese|por|thai|indonesian)\b/i;
 const JAPANESE = /\b(?:japanese|japan|jpn|jp|jap|japon)\b/i;
 const ENGLISH = /\b(?:english|eng|en)\b/i;
@@ -141,7 +159,7 @@ const ONE_PIECE_TAGS: Array<[string, RegExp]> = [
   ["manga", /\b(?:manga|comic)\b/i],
   ["sp", /\bSP\b|\b[Ss]pecial\s+(?:[Cc]ard|[Aa]rt|[Rr]are)\b|\bSPECIAL\s+(?:CARD|ART|RARE)\b/],
   ["wanted", /\bwanted\b/i],
-  ["prb", /\bprb\s*-?\s*0?\d\b|\bpremium\s+booster\b|\bthe\s+best\b/i],
+  ["prb", /\bprb(?:\s*-?\s*0?\d)?\b|\bpremium\s+booster\b|\bthe\s+best\b/i],
   ["alt-art", /\b(?:alt(?:ernate|ernative|\.)?\s*art|parallel|AA|par)\b/i],
   // Promo / event sets. One-directional: a promo listing is excluded from a
   // regular version, but a promo version doesn't need sellers to say "promo".
@@ -219,7 +237,23 @@ function otherSetCode(target: CardTarget, title: string): string | null {
   return null;
 }
 
-export function judgeListing(target: CardTarget, row: SoldRow): ListingVerdict {
+/** One Piece: a SEC card sold as "SR" (or the reverse) is a fake or a different card. */
+function oppositeRarity(target: CardTarget, title: string): string | null {
+  if (target.game !== "onepiece" || !target.rarity) return null;
+  const rarity = target.rarity.toUpperCase();
+  const saysSR = /\bSR\b|\bsuper\s+rare\b/i.test(title);
+  const saysSEC = /\bSEC\b|\bSCR\b|\bsecret\s+rare\b/i.test(title);
+  if (rarity === "SEC" && saysSR && !saysSEC) return "SR (Super Rare)";
+  if (rarity === "SR" && saysSEC && !saysSR) return "SEC (Secret Rare)";
+  return null;
+}
+
+/**
+ * One sold listing against one card version. `graded` (default) keeps only
+ * slabs with a readable company + grade; `raw` keeps only ungraded single
+ * near-mint copies, for the card's ungraded value.
+ */
+export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | "raw" = "graded"): ListingVerdict {
   const title = (row.title ?? "").trim();
   const price = toNumber(row.soldPrice);
   const base = {
@@ -243,11 +277,28 @@ export function judgeListing(target: CardTarget, row: SoldRow): ListingVerdict {
   if (max !== null && max !== price) return reject("multi-variation listing; the sold variation is unclear");
   if (row.isBestOfferAccepted) return reject("best offer accepted; the real price paid is hidden");
 
-  for (const [pattern, reason] of NOT_A_GRADED_COPY) {
-    if (pattern.test(title)) return reject(reason);
+  if (mode === "raw") {
+    for (const [pattern, reason] of NOT_A_SINGLE_CARD) {
+      if (pattern.test(title)) return reject(reason);
+    }
+    if (base.grade || companiesIn(title).length || /\b(?:graded|slab(?:bed)?)\b/i.test(title)) {
+      return reject("names a grading company (graded, or sold as a grading candidate)");
+    }
+    if (RAW_NOT_NEAR_MINT.test(title) || RAW_CONDITION_CODES.test(title)) return reject("damaged, played or 'read description' (the ungraded value is for near-mint copies)");
+    // Ungraded copies shipped from China / Hong Kong are mostly counterfeits of
+    // chase cards (live check, OP05-119 alt art: "Collection Card" at $17.99).
+    if (/\b(?:china|hong\s*kong)\b/i.test(row.location ?? "")) return reject("ungraded copy shipped from China / Hong Kong (high counterfeit risk)");
+    // A copy shipped from Japan with no English marker is almost always the Japanese print.
+    if (target.language === "english" && /\bjapan\b/i.test(row.location ?? "") && !ENGLISH.test(title)) return reject("shipped from Japan without saying English (likely the Japanese print)");
+    const rarityConflict = oppositeRarity(target, title);
+    if (rarityConflict) return reject(`listing says ${rarityConflict}, but this card is ${target.rarity} (likely a fake or a different card)`);
+  } else {
+    for (const [pattern, reason] of NOT_A_GRADED_COPY) {
+      if (pattern.test(title)) return reject(reason);
+    }
+    if (companiesIn(title).length > 1) return reject("names more than one grading company");
+    if (!base.grade) return reject("no readable grading company + grade");
   }
-  if (companiesIn(title).length > 1) return reject("names more than one grading company");
-  if (!base.grade) return reject("no readable grading company + grade");
 
   const words = nameWords(target.name);
   const lower = title.toLowerCase();
@@ -316,6 +367,62 @@ export function dropPriceOutliers(verdicts: ListingVerdict[]): ListingVerdict[] 
     if (v.price < mid / OUTLIER_FACTOR) return { ...v, used: false, reason: `price is under a third of the other ${v.grade.label} sales; may be damaged, a different version or a mislabelled lot` };
     return v;
   });
+}
+
+export type RawSummary = {
+  /** Median of the near-mint ungraded sales kept, or null with too few. */
+  median: number | null;
+  count: number;
+  low: number | null;
+  high: number | null;
+  listings: ListingVerdict[];
+};
+
+/** Fewer than this many raw sales and the median isn't offered as the ungraded value. */
+export const RAW_MIN_SALES = 3;
+
+/**
+ * Ungraded value from raw sold listings, with the same 3× / ⅓ outlier rule as
+ * graded. When a reference price is known (TCGplayer), the window is centred
+ * on it rather than on the listings' own median: for heavily counterfeited
+ * cards the fakes outnumber real copies and would otherwise push the real
+ * ones out (live check, OP05-119 alt art: fakes at $8–20, real at $100–225).
+ */
+export function summarizeRaw(verdicts: ListingVerdict[], reference: number | null = null): RawSummary {
+  const prices = verdicts.filter((v) => v.used && v.price !== null).map((v) => v.price as number);
+  const mid = reference != null && reference > 0 ? reference : prices.length >= 4 ? median(prices) : null;
+  const listings = verdicts.map((v) => {
+    if (!v.used || v.price === null || mid === null) return v;
+    const against = reference != null && reference > 0 ? "the card's market price" : "the other raw sales";
+    if (v.price > mid * OUTLIER_FACTOR) return { ...v, used: false, reason: `price is over ${OUTLIER_FACTOR}× ${against}; may be a different version or graded` };
+    if (v.price < mid / OUTLIER_FACTOR) return { ...v, used: false, reason: `price is under a third of ${against}; may be damaged, fake or not the card` };
+    return v;
+  });
+  const kept = listings.filter((v) => v.used && v.price !== null).map((v) => v.price as number);
+  return {
+    median: kept.length >= RAW_MIN_SALES ? Math.round(median(kept) * 100) / 100 : null,
+    count: kept.length,
+    low: kept.length ? Math.min(...kept) : null,
+    high: kept.length ? Math.max(...kept) : null,
+    listings,
+  };
+}
+
+/**
+ * Is the eBay ungraded median believable enough to use without asking? It
+ * must sit within 0.4×–2.5× of the reference price when one exists, and
+ * below the best plain-10 median. Live check: OP05-119 alt art came out at
+ * $17.99 (counterfeits) against TCGplayer's $154; Umbreon VMAX $1,845 vs $2,145.
+ */
+export function rawLooksRight(rawMedian: number | null, reference: number | null, tenMedian: number | null): { ok: boolean; why: string | null } {
+  if (rawMedian == null) return { ok: false, why: "too few ungraded sales" };
+  if (reference != null && reference > 0) {
+    const ratio = rawMedian / reference;
+    if (ratio < 0.4) return { ok: false, why: "far below the TCGplayer price, so likely counterfeits or a cheaper print mixed in" };
+    if (ratio > 2.5) return { ok: false, why: "far above the TCGplayer price, so likely graded or a pricier version mixed in" };
+  }
+  if (tenMedian != null && rawMedian >= tenMedian) return { ok: false, why: "not below a 10's price, which can't be right" };
+  return { ok: true, why: null };
 }
 
 export const RECENT_DAYS = 30;

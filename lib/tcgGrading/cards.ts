@@ -400,7 +400,7 @@ export function targetFor(resolved: ResolvedVersion, language: "english" | "japa
   const [number, printedTotal] = card.game === "pokemon" && card.number.includes("/")
     ? [card.number.split("/")[0], Number(card.number.split("/")[1])]
     : [card.number, null];
-  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency };
+  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity };
 }
 
 /** One eBay search covering every grader: eBay treats (a,b,c) as OR. */
@@ -450,9 +450,18 @@ export function versionSearchTerms(version: CardVersion, language: "english" | "
  * and number alone; any other version adds its own words, because eBay only
  * returns the most recent 40 and a cheap base copy sells far more often.
  */
-export function soldSearchKeyword(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
+function coreSearch(resolved: ResolvedVersion, language: "english" | "japanese") {
   const { card, version } = resolved;
   const name = card.name.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
   const extra = versionSearchTerms(version, language);
-  return `${name} ${card.number}${extra.length ? ` ${extra.join(" ")}` : ""} (PSA,CGC,BGS)`;
+  return `${name} ${card.number}${extra.length ? ` ${extra.join(" ")}` : ""}`;
+}
+
+export function soldSearchKeyword(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
+  return `${coreSearch(resolved, language)} (PSA,CGC,BGS)`;
+}
+
+/** The same card, ungraded: eBay's minus terms drop most slabs before they cost a result. */
+export function rawSearchKeyword(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
+  return `${coreSearch(resolved, language)} -PSA -CGC -BGS -SGC -graded -slab`;
 }

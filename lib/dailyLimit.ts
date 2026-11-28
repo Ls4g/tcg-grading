@@ -4,7 +4,8 @@
 
 import { readJson, writeJson } from "./store.ts";
 
-export const DEFAULT_DAILY_LIMIT = 15;
+// Each new card uses 2 searches (graded + ungraded), so 30 = about 15 cards.
+export const DEFAULT_DAILY_LIMIT = 30;
 
 export function dailyLimit(env: Record<string, string | undefined> = process.env) {
   const value = Number(env.DAILY_LOOKUP_LIMIT);
@@ -29,7 +30,7 @@ export async function claimDailyLookups(count: number, now = new Date(), limit =
   if (used + count > limit) {
     const left = Math.max(0, limit - used);
     throw new DailyLimitError(
-      `Today's limit of ${limit} new lookups is ${left ? `nearly used up (${left} left, this needs ${count})` : "used up"}. Cards looked up in the last 12 hours still work, and the limit resets at midnight UTC.`,
+      `Today's limit of ${limit} new searches is ${left ? `nearly used up (${left} left, this needs ${count}; each new card uses 2)` : "used up"}. Cards looked up in the last 12 hours still work, and the limit resets at midnight UTC.`,
     );
   }
   await writeJson(key, { count: used + count });

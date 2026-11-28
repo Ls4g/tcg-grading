@@ -3,8 +3,9 @@
 // Spends one CompSniper request (or ~$0.16 of Apify credit when only APIFY_TOKEN is set).
 import { searchCards } from "../lib/tcgGrading/cards.ts";
 import { adviseOn } from "../lib/tcgGrading/advice.ts";
-import { parsePriceRequest, priceResult, resolveRequest } from "../lib/tcgGrading/price.ts";
-import { searchGradedSales, soldSourceFromEnv } from "../lib/tcgGrading/soldSearch.ts";
+import { usdToGbp } from "../lib/tcgGrading/market.ts";
+import { parsePriceRequest, priceResult, rawReference, resolveRequest } from "../lib/tcgGrading/price.ts";
+import { searchGradedSalesBatch, soldSourceFromEnv } from "../lib/tcgGrading/soldSearch.ts";
 
 const [game, query, versionHint, lang] = process.argv.slice(2);
 const cards = await searchCards(game as "pokemon" | "onepiece", query);
@@ -21,8 +22,15 @@ console.log(`eBay search: ${found.keyword}`);
 const source = soldSourceFromEnv();
 if (!source) throw new Error("Set COMPSNIPER_API_KEY or APIFY_TOKEN.");
 console.log(`source: ${source.kind}`);
-const search = await searchGradedSales(source, found.keyword, request.market);
-const result = priceResult(found.resolved, request.language, found.keyword, search, request.market);
+const [search, rawSearch] = await searchGradedSalesBatch(source, [found.keyword, found.rawKeyword], request.market);
+const reference = request.language === "english" ? await rawReference(found.resolved.version.rawMarketUsd, request.market, usdToGbp) : null;
+const result = priceResult(found.resolved, request.language, found.keyword, search, request.market, { keyword: found.rawKeyword, search: rawSearch, reference });
+const raw = result.raw!;
+console.log(`\nUNGRADED (eBay ${request.market.site}, "${found.rawKeyword}"): ${rawSearch.rows.length} listings -> median ${raw.median} ${request.market.currency} from ${raw.count} sales (range ${raw.low}-${raw.high}) · reference ${reference} · used by the app: ${raw.check.ok}${raw.check.why ? ` (${raw.check.why})` : ""}`);
+const rawReasons = new Map<string, number>();
+for (const l of raw.listings.filter((x) => !x.used)) rawReasons.set(l.reason.replace(/\(.*\)/, "(…)"), (rawReasons.get(l.reason.replace(/\(.*\)/, "(…)")) ?? 0) + 1);
+console.log("  raw excluded:", Object.fromEntries(rawReasons));
+console.log("  raw kept sample:"); for (const l of raw.listings.filter((x) => x.used).slice(0, 8)) console.log(`    ${l.price} | ${l.title}`);
 console.log(`rows returned: ${search.rows.length} · ${search.quotaNote ?? "cached"}`);
 
 const advice = adviseOn(result.buckets, { rawCost: version.rawMarketUsd ?? 0, sellFeePct: 13, gradingCost: { PSA: 24.99, CGC: 20, BGS: 25 }, gradeOdds: { 10: 30, 9: 45, 8: 20, 7: 5 } });

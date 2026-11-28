@@ -373,17 +373,61 @@ assert.match(judgeListing(umbreon, row("Pokemon 2021 Umbreon VMAX 215/203 Alt Ar
 
 // ---- Daily cap on new lookups (memory store when no Blob token) ----
 import { claimDailyLookups, dailyLimit, DailyLimitError } from "../lib/dailyLimit.ts";
-assert.equal(dailyLimit({}), 15);
+assert.equal(dailyLimit({}), 30);
 assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "40" }), 40);
-assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "zero" }), 15);
+assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "zero" }), 30);
 const capDay = new Date("2030-01-01T12:00:00Z");
 assert.deepEqual(await claimDailyLookups(3, capDay, 5), { used: 3, limit: 5 });
 assert.deepEqual(await claimDailyLookups(2, capDay, 5), { used: 5, limit: 5 });
-await assert.rejects(claimDailyLookups(1, capDay, 5), (error) => error instanceof DailyLimitError && /limit of 5 new lookups is used up/.test(error.message));
+await assert.rejects(claimDailyLookups(1, capDay, 5), (error) => error instanceof DailyLimitError && /limit of 5 new searches is used up/.test(error.message));
 // A batch that would go over is refused whole, and nothing is counted.
 const capDay2 = new Date("2030-01-02T12:00:00Z");
 await claimDailyLookups(4, capDay2, 5);
 await assert.rejects(claimDailyLookups(3, capDay2, 5), /1 left, this needs 3/);
 assert.deepEqual(await claimDailyLookups(1, capDay2, 5), { used: 5, limit: 5 });
 
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market and daily cap all pass.");
+// ---- Ungraded (raw) value from eBay: real titles from live runs, 28 Nov 2026 ----
+import { rawLooksRight, summarizeRaw } from "../lib/tcgGrading/listings.ts";
+import { rawSearchKeyword } from "../lib/tcgGrading/cards.ts";
+assert.equal(rawSearchKeyword({ card: pkCard, version: base }), "Charizard 4/102 -PSA -CGC -BGS -SGC -graded -slab");
+const rawReason = (target, title, extra = {}) => judgeListing(target, row(title, 100, extra), "raw").reason;
+// Umbreon VMAX 215/203 raw search: merchandise, fakes, damaged, graded.
+assert.match(rawReason(umbreon, "Pokémon Umbreon VMAX Evolving Skies  Moonbreon 215/203 Credit Card Sticker Decal"), /not a single card/);
+assert.match(rawReason(umbreon, "Umbreon VMAX  215/203 Card Rug 24x36\"  Pokemon Evolving Skies Carpet"), /not a single card/);
+assert.match(rawReason(umbreon, "READ Pokemon Umbreon Vmax 215/203 Soft Warm Plush Blanket 50x60"), /not a single card/);
+assert.match(rawReason(umbreon, "Pokemon Umbreon VMAX 215/203 Evolving Skies Extended Art Binder Insert 9-Pocket"), /not a single card/);
+assert.match(rawReason(umbreon, "Umbreon Vmax 215/203 Evolving Skies Holo Textured *Fan Art*"), /not a genuine card/);
+assert.match(rawReason(umbreon, "Umbreon VMAX 215/203 Evolving Skies Alt Art Damaged (Please Read)"), /damaged, played/);
+assert.match(rawReason(umbreon, "Umbreon VMAX 215/203 Evolving Skies PSA 10"), /names a grading company/);
+assert.equal(judgeListing(umbreon, row("Umbreon VMAX 215/203 Secret Rare Alt Art Full Art Holo Evolving Skies NM/M CLEAN", 1475), "raw").used, true);
+// Dragonite 52/108 on eBay.co.uk: "LP" abbreviation; "HP160" is the card's HP, not a condition.
+const dragoniteTarget = { game: "pokemon", name: "Dragonite", number: "52", printedTotal: 108, variantTags: [], language: "english", currency: "GBP" };
+assert.match(rawReason(dragoniteTarget, "Dragonite 52/108 Holo Rare Roaring Skies Pokemon LP", { soldCurrency: "GBP" }), /damaged, played/);
+assert.equal(judgeListing(dragoniteTarget, row("Pokemon TCG Dragonite 52/108 Roaring Skies Holo Rare Delta Plus Stage 2 HP160", 22.91, { soldCurrency: "GBP" }), "raw").used, true);
+// OP05-119 alt art raw search: counterfeits and reprints at $8-25.
+const gear5aa = { ...gear5, variantTags: ["alt-art"], rarity: "SEC" };
+assert.match(rawReason(gear5aa, "One Piece Monkey D. Luffy Gear 5 OP05-119 SR Alt Art Collection Card", { location: "China" }), /not a genuine card/);
+assert.match(rawReason(gear5aa, "Bandai One Piece Card Game Monkey D. Luffy OP05-119 SR Alt Art Holo JP"), /Japanese|SR/);
+assert.match(rawReason(gear5aa, "Monkey D. Luffy One Piece OP05-119 Super Rare Holo Alt Art"), /listing says SR \(Super Rare\), but this card is SEC/);
+assert.match(rawReason(gear5aa, "PROXYYY!!!!!!!! Monkey D. Luffy OP05-119 Alternate Art Foil English"), /not a genuine card/);
+assert.match(rawReason(gear5aa, "Bandai One Piece Card Game Monkey D. Luffy OP05-119 SEC Alt Art Foil EN PRB"), /different version \(listing is prb\)/);
+assert.match(rawReason(gear5aa, "One Piece Monkey D. Luffy OP05-119 SEC Alt Art Foil English", { location: "Hong Kong" }), /China \/ Hong Kong/);
+assert.match(rawReason(gear5aa, "[NM] Monkey.D.Luffy ONE PIECE OP05-119 SEC Parallel Awakening of New Era 15No63", { location: "Japan" }), /shipped from Japan without saying English/);
+assert.equal(judgeListing(gear5aa, row("One Piece TCG Monkey.D.Luffy OP05-119 Secret Rare Alternate Art Foil English", 100, { location: "United States" }), "raw").used, true);
+// Fakes outnumbering real copies: centring on the market price keeps the real ones.
+const rawMix = [...[8.88, 8.99, 9.99, 10, 12, 14.99, 15, 17.5, 18.32, 19.99, 24.57], ...[96, 100, 129.99, 150, 158, 165.39, 225]]
+  .map((p, i) => judgeListing(gear5aa, row(`One Piece TCG Monkey.D.Luffy OP05-119 Secret Rare Alternate Art Foil English #${i}`, p), "raw"));
+assert.equal(summarizeRaw(rawMix).median, 14.99, "self-centred: the fakes win and the real copies are thrown out");
+const anchored = summarizeRaw(rawMix, 154.02);
+assert.equal(anchored.median, 150);
+assert.equal(anchored.count, 7);
+assert.match(anchored.listings.find((v) => v.price === 8.88).reason, /under a third of the card's market price/);
+// The sanity check: only a believable median is used as the ungraded value.
+assert.deepEqual(rawLooksRight(1895, 2145.1, 3750), { ok: true, why: null });
+assert.equal(rawLooksRight(17.5, 154.02, 425).ok, false);
+assert.match(rawLooksRight(17.5, 154.02, 425).why, /counterfeits or a cheaper print/);
+assert.equal(rawLooksRight(500, 154.02, 425).ok, false);
+assert.equal(rawLooksRight(30, null, 25).ok, false, "never above a 10's price");
+assert.equal(rawLooksRight(null, 10, null).ok, false);
+
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap and ungraded eBay value all pass.");

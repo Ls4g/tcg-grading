@@ -128,6 +128,7 @@ type ActorRow = SoldRow & {
   acceptedOfferPrice?: string | number | null;
   acceptedOfferPriceStatus?: string | null;
   thumbnailUrl?: string | null;
+  itemLocation?: string | null;
 };
 
 /**
@@ -144,6 +145,7 @@ export function toSoldRow(row: ActorRow): SoldRow {
     soldPrice: row.soldPrice ?? null,
     soldCurrency: row.soldCurrency ?? null,
     imageUrl: row.thumbnailUrl ?? null,
+    location: row.itemLocation ?? null,
   };
   if (!row.bestOfferAccepted) return base;
   const paid = row.acceptedOfferPrice;
@@ -206,7 +208,8 @@ export async function searchGradedSales(source: SoldSource, keyword: string, mar
 export async function searchGradedSalesBatch(source: SoldSource, keywords: string[], market: Market = MARKETS.us): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
   if (!unique.length) return [];
-  if (unique.length > BATCH_MAX_KEYWORDS) throw new Error(`At most ${BATCH_MAX_KEYWORDS} cards can be priced in one batch.`);
+  // Each card is two searches (graded + ungraded).
+  if (unique.length > BATCH_MAX_KEYWORDS * 2) throw new Error(`At most ${BATCH_MAX_KEYWORDS} cards can be priced in one batch.`);
 
   const outcomes = new Map<string, SoldSearchOutcome>();
   const toFetch: string[] = [];
@@ -241,7 +244,7 @@ export async function searchGradedSalesBatch(source: SoldSource, keywords: strin
       fetched = await runSearch(source.token, toFetch, market);
       quotaNote = `Apify budget left this month: $${budget.remainingUsd.toFixed(2)}`;
     }
-    quotaNote = [`New lookups today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
+    quotaNote = [`New searches today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
     const fetchedAt = new Date().toISOString();
     for (const keyword of toFetch) {
       const rows = fetched.get(keyword) ?? [];

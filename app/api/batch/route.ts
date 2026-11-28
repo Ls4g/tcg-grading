@@ -1,6 +1,7 @@
 import { isAuthorized } from "@/lib/auth";
 import { DailyLimitError } from "@/lib/dailyLimit";
-import { parsePriceRequest, priceResult, resolveRequest, type PriceResult } from "@/lib/tcgGrading/price";
+import { usdToGbp } from "@/lib/tcgGrading/market";
+import { parsePriceRequest, priceResult, rawReference, resolveRequest, type PriceResult } from "@/lib/tcgGrading/price";
 import { BATCH_MAX_KEYWORDS, searchGradedSalesBatch, soldSourceFromEnv } from "@/lib/tcgGrading/soldSearch";
 
 // One Apify run covers every card that isn't cached; up to 5 minutes.
@@ -28,14 +29,17 @@ export async function POST(request: Request) {
 
   try {
     const found = await Promise.all(items.map((item) => resolveRequest(item!)));
-    const keywords = found.filter((f): f is NonNullable<typeof f> => f !== null).map((f) => f.keyword);
+    const keywords = found.filter((f): f is NonNullable<typeof f> => f !== null).flatMap((f) => [f.keyword, f.rawKeyword]);
     const searches = await searchGradedSalesBatch(source, keywords, market);
     const byKeyword = new Map(keywords.map((keyword, index) => [keyword, searches[index]]));
+    const references = await Promise.all(found.map((f, index) =>
+      f && items[index]!.language === "english" && market ? rawReference(f.resolved.version.rawMarketUsd, market, usdToGbp) : Promise.resolve(null)));
     const results: BatchItemResult[] = found.map((f, index) => {
       if (!f) return { ok: false, error: "That card version could not be found at its source." };
       const search = byKeyword.get(f.keyword);
+      const rawSearch = byKeyword.get(f.rawKeyword);
       if (!search) return { ok: false, error: "No search result." };
-      return { ok: true, result: priceResult(f.resolved, items[index]!.language, f.keyword, search, market) };
+      return { ok: true, result: priceResult(f.resolved, items[index]!.language, f.keyword, search, market, rawSearch ? { keyword: f.rawKeyword, search: rawSearch, reference: references[index] } : null) };
     });
     return Response.json({ results });
   } catch (error) {

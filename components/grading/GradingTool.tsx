@@ -14,6 +14,8 @@ type BatchItem = {
   game: Game; versionKey: string; language: Language; cardName: string; number: string; versionLabel: string;
   /** Ungraded value in the chosen market's currency: TCGplayer's price (converted for the UK) when known, editable per card. */
   rawMarketUsd: number | null;
+  /** True once the user typed the ungraded value; otherwise eBay's raw median is used when found. */
+  rawFromUser?: boolean;
   /** Condition preset name for this card (sets its grade odds). */
   condition?: string;
   image?: string | null;
@@ -98,6 +100,8 @@ export default function GradingTool() {
   const [error, setError] = useState("");
 
   const [rawCost, setRawCost] = useState("");
+  /** Where the ungraded value came from; eBay's raw median replaces TCGplayer's unless the user typed one. */
+  const [rawSource, setRawSource] = useState<"tcgplayer" | "ebay" | "user" | null>(null);
   const [sellFeePct, setSellFeePct] = useState("13");
   const [gradingCost, setGradingCost] = useState<Partial<Record<Company, string>>>({});
   const [oddsText, setOddsText] = useState<Record<OddsGrade, string>>(EMPTY_ODDS);
@@ -182,6 +186,7 @@ export default function GradingTool() {
     setVersionKey(version?.key ?? "");
     const local = language === "english" ? localRaw(version?.rawMarketUsd) : null;
     setRawCost(local != null ? String(local) : "");
+    setRawSource(local != null ? "tcgplayer" : null);
   }
 
   function pickVersion(version: CardVersion) {
@@ -190,6 +195,7 @@ export default function GradingTool() {
     setCustomOpen(false);
     const local = language === "english" ? localRaw(version.rawMarketUsd) : null;
     setRawCost(local != null ? String(local) : "");
+    setRawSource(local != null ? "tcgplayer" : null);
   }
 
   const typedVersion = card && customOpen ? customVersion(card.id, customText, card.game) : null;
@@ -219,6 +225,12 @@ export default function GradingTool() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Price search failed.");
       setSales(data);
+      const raw = (data as PriceResult).raw;
+      const rawMedian = raw?.check.ok ? raw.median : null;
+      if (rawMedian != null && rawSource !== "user") {
+        setRawCost(String(rawMedian));
+        setRawSource("ebay");
+      }
       // Numbers already set: fold them away so the answer is what you see.
       if (oddsAreUsable(toOdds(oddsText)) && Object.values(gradingCost).some((v) => numberOrNull(v ?? "") != null)) setNumbersOpen(false);
     } catch (err) {
@@ -244,6 +256,7 @@ export default function GradingTool() {
       game: card.game, versionKey, language, cardName: card.name, number: card.number,
       versionLabel: selectedVersion.label,
       rawMarketUsd: numberOrNull(rawCost) ?? (language === "english" ? localRaw(selectedVersion.rawMarketUsd) : null),
+      rawFromUser: rawSource === "user",
       condition: activePreset ?? "Looks clean",
       image: selectedVersion.image ?? card.image,
     }]);
@@ -352,12 +365,15 @@ export default function GradingTool() {
     if (!batchRows) return null;
     return batchRows.map((row) => {
       const preset = ODDS_PRESETS.find((p) => p.name === row.condition) ?? ODDS_PRESETS[1];
-      if (!row.ok) return { row, advice: null, group: "nodata" as BinderGroup, amount: null as number | null, preset };
-      const itemCosts: CostInputs = { ...costs, rawCost: row.rawMarketUsd ?? 0, gradeOdds: preset.odds };
+      if (!row.ok) return { row, advice: null, group: "nodata" as BinderGroup, amount: null as number | null, preset, rawValue: row.rawMarketUsd, rawFrom: "typed" as "typed" | "eBay" | "TCGplayer" };
+      const ebayRaw = row.result.raw?.check.ok ? row.result.raw.median : null;
+      const rawValue = row.rawFromUser ? (row.rawMarketUsd ?? 0) : (ebayRaw ?? row.rawMarketUsd ?? 0);
+      const itemCosts: CostInputs = { ...costs, rawCost: rawValue, gradeOdds: preset.odds };
       const itemAdvice = adviseOn(row.result.buckets, itemCosts);
       const { tone, amount } = itemAdvice.headline;
       const group: BinderGroup = amount == null ? "nodata" : amount <= 0 ? "raw" : tone === "thin" ? "maybe" : "grade";
-      return { row, advice: itemAdvice, group, amount, preset };
+      const rawFrom: "typed" | "eBay" | "TCGplayer" = row.rawFromUser ? "typed" : ebayRaw != null ? "eBay" : "TCGplayer";
+      return { row, advice: itemAdvice, group, amount, preset, rawValue: rawValue || null, rawFrom };
     }).sort((a, b) => (b.amount ?? Number.NEGATIVE_INFINITY) - (a.amount ?? Number.NEGATIVE_INFINITY));
   }, [batchRows, costs]);
   const binderSummary = useMemo(() => {
@@ -602,16 +618,23 @@ export default function GradingTool() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="text-sm">
                 <span className="block font-semibold">Ungraded value ({market.currency})</span>
-                <input className={input} inputMode="decimal" value={rawCost} onChange={(e) => setRawCost(e.target.value)} placeholder="e.g. 25" />
+                <input className={input} inputMode="decimal" value={rawCost} onChange={(e) => { setRawCost(e.target.value); setRawSource("user"); }} placeholder="e.g. 25" />
                 <span className="text-xs text-[var(--muted)]">
                   What you could sell it for as it is. Grading only pays if it beats this.{" "}
-                  {selectedVersion?.rawMarketUsd != null && language === "english"
+                  {rawSource === "ebay" && sales?.raw?.median != null
+                    ? `Typical eBay ${MARKETS[sales.market].site} sold price for a near-mint ungraded copy: the median of ${sales.raw.count} sales (${money(sales.raw.low ?? 0)}–${money(sales.raw.high ?? 0)}), listed under "Ungraded sales" below.`
+                    : rawSource === "user" ? "Your own value." : selectedVersion?.rawMarketUsd != null && language === "english"
                     ? market.currency === "USD"
                       ? `Filled in from TCGplayer (${usd(selectedVersion.rawMarketUsd)}).`
                       : fx
                         ? `Converted from TCGplayer's US price (${usd(selectedVersion.rawMarketUsd)}) at the ECB rate of ${fx.date}. UK prices can differ, so check it.`
                         : `TCGplayer's US price is ${usd(selectedVersion.rawMarketUsd)}; the exchange rate isn't available, so enter your £ value.`
-                    : "No market price known for this version, so enter your own."}
+                    : sales?.raw && sales.raw.median == null ? `Too few ungraded eBay sales (${sales.raw.count}) to price it, so enter your own.` : "No market price known for this version, so enter your own."}
+                  {sales?.raw?.median != null && !sales.raw.check.ok && rawSource !== "user" && (
+                    <span className="mt-1 block font-medium" style={{ color: "var(--thin)" }}>
+                      Not using eBay&apos;s ungraded median ({money(sales.raw.median)} from {sales.raw.count} sales): it looks wrong, {sales.raw.check.why}. Check &ldquo;Ungraded sales&rdquo; below.
+                    </span>
+                  )}
                 </span>
               </label>
               <label className="text-sm">
@@ -707,7 +730,7 @@ export default function GradingTool() {
                 <div className="rounded-xl border border-[var(--line)] p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Sell raw now</p>
                   <p className="mt-1 text-2xl font-extrabold tabular-nums">{costs.rawCost ? `~${money(costs.rawCost)}` : "?"}</p>
-                  <p className="text-xs text-[var(--muted)]">{costs.rawCost ? "its ungraded value, no waiting" : "enter the ungraded value in step 3"}</p>
+                  <p className="text-xs text-[var(--muted)]">{costs.rawCost ? (rawSource === "ebay" && sales?.raw ? `typical ungraded eBay sale (${sales.raw.count} sales), no waiting` : "its ungraded value, no waiting") : "enter the ungraded value in step 3"}</p>
                 </div>
                 {(() => {
                   const likely = scenarios.find((x) => x.kind === "likely")!;
@@ -889,7 +912,13 @@ export default function GradingTool() {
             </details>
           </div>
 
-          {([["Sales used", `${used.length} eBay sales the prices are based on`, used, false], ["Excluded listings", `${excluded.length} left out, each with the reason`, excluded, true]] as const).map(([title, hint, items, showReason]) => (
+          {([
+            ["Sales used", `${used.length} graded eBay sales the prices are based on`, used, false],
+            ["Excluded listings", `${excluded.length} left out, each with the reason`, excluded, true],
+            ...(sales.raw ? [["Ungraded sales", sales.raw.median != null
+              ? `${sales.raw.count} near-mint raw sales, median ${money(sales.raw.median)}; ${sales.raw.listings.length - sales.raw.count} left out with reasons`
+              : `only ${sales.raw.count} usable raw sales, too few for a price`, sales.raw.listings, true] as const] : []),
+          ] as const).map(([title, hint, items, showReason]) => (
             <details key={title} className={`${card$} group`}>
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
                 <span>
@@ -948,7 +977,7 @@ export default function GradingTool() {
                       <span className="block text-[var(--muted)]">Ungraded $</span>
                     <input className="w-20 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-sm tabular-nums" inputMode="decimal"
                       value={item.rawMarketUsd ?? ""} placeholder="?"
-                      onChange={(e) => setBatch((prev) => prev.map((b, i) => (i === index ? { ...b, rawMarketUsd: numberOrNull(e.target.value) } : b)))} />
+                      onChange={(e) => setBatch((prev) => prev.map((b, i) => (i === index ? { ...b, rawMarketUsd: numberOrNull(e.target.value), rawFromUser: true } : b)))} />
                   </label>
                   </div>
                   <button type="button" className="ml-auto text-xs underline sm:ml-0" onClick={() => setBatch((prev) => prev.filter((b) => b !== item))}>remove</button>
@@ -999,7 +1028,7 @@ export default function GradingTool() {
                             <span className="block font-semibold leading-tight">{entry.row.cardName} <span className="font-normal text-[var(--muted)]">· {entry.row.versionLabel}</span></span>
                             <span className="block text-xs text-[var(--muted)]">
                               {entry.advice ? entry.advice.headline.action : entry.row.ok ? "" : (entry.row as { error: string }).error}
-                              {" · "}{entry.preset.name}{entry.row.rawMarketUsd != null ? ` · ungraded ${money(entry.row.rawMarketUsd)}` : " · no ungraded value"}
+                              {" · "}{entry.preset.name}{entry.rawValue != null ? ` · ungraded ${money(entry.rawValue)} (${entry.rawFrom})` : " · no ungraded value"}
                             </span>
                           </span>
                           <span className="shrink-0 text-right">

@@ -1,8 +1,8 @@
 // Server-side glue: card version + sold rows -> judged listings and buckets.
 // Shared by the single-card and batch routes so both return the same shape.
 
-import { resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
-import { bucketByGrade, dropPriceOutliers, dropRepeatSlabs, judgeListing, type GradeBucket, type ListingVerdict } from "./listings.ts";
+import { rawSearchKeyword, resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
+import { bucketByGrade, dropPriceOutliers, dropRepeatSlabs, judgeListing, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
 import { marketFrom, type Market, type MarketId } from "./market.ts";
 import { GRADING_SEARCH_DAYS, type SoldSearchOutcome } from "./soldSearch.ts";
 
@@ -26,6 +26,14 @@ export type PriceResult = {
   quotaNote: string | null;
   buckets: GradeBucket[];
   listings: ListingVerdict[];
+  /** Ungraded value from near-mint raw sold listings on the same eBay site; null when not searched. */
+  raw: (RawSummary & {
+    keyword: string;
+    /** TCGplayer's price in this market's currency (converted for the UK), when known. */
+    reference: number | null;
+    /** Whether the eBay median is believable enough to use as the ungraded value. */
+    check: { ok: boolean; why: string | null };
+  }) | null;
 };
 
 /** Reads and sanity-checks one request body item. Null when it's not usable. */
@@ -41,12 +49,31 @@ export function parsePriceRequest(input: unknown): PriceRequest | null {
   };
 }
 
-export async function resolveRequest(request: PriceRequest) {
-  const resolved = await resolveVersion(request.game, request.versionKey);
-  return resolved ? { resolved, keyword: soldSearchKeyword(resolved, request.language) } : null;
+function rawPart(keyword: string, reference: number | null, verdicts: ListingVerdict[], buckets: GradeBucket[]): NonNullable<PriceResult["raw"]> {
+  const summary = summarizeRaw(verdicts, reference);
+  const ten = buckets.filter((b) => b.grade === 10 && b.label === `${b.company} 10`).sort((a, b) => b.median - a.median)[0]?.median ?? null;
+  return { keyword, reference, ...summary, check: rawLooksRight(summary.median, reference, ten) };
 }
 
-export function priceResult(resolved: ResolvedVersion, language: Language, keyword: string, search: SoldSearchOutcome, market: Market = marketFrom("us")): PriceResult {
+/** TCGplayer's US price in the market's currency, or null (UK without an exchange rate). */
+export async function rawReference(rawMarketUsd: number | null, market: Market, toGbp: () => Promise<{ rate: number } | null>): Promise<number | null> {
+  if (rawMarketUsd == null || rawMarketUsd <= 0) return null;
+  if (market.currency === "USD") return rawMarketUsd;
+  const fx = await toGbp();
+  return fx ? Math.round(rawMarketUsd * fx.rate * 100) / 100 : null;
+}
+
+export async function resolveRequest(request: PriceRequest) {
+  const resolved = await resolveVersion(request.game, request.versionKey);
+  return resolved
+    ? { resolved, keyword: soldSearchKeyword(resolved, request.language), rawKeyword: rawSearchKeyword(resolved, request.language) }
+    : null;
+}
+
+export function priceResult(
+  resolved: ResolvedVersion, language: Language, keyword: string, search: SoldSearchOutcome,
+  market: Market = marketFrom("us"), rawSearch: { keyword: string; search: SoldSearchOutcome; reference?: number | null } | null = null,
+): PriceResult {
   const target = targetFor(resolved, language, market.currency);
   // Judge the full history, not just the latest fetch, so nothing seen once is
   // lost. Prices older than the search window are shown but not counted.
@@ -58,6 +85,7 @@ export function priceResult(resolved: ResolvedVersion, language: Language, keywo
     }
     return verdict;
   })));
+  const buckets = bucketByGrade(listings);
   return {
     card: resolved.card,
     version: resolved.version,
@@ -69,7 +97,14 @@ export function priceResult(resolved: ResolvedVersion, language: Language, keywo
     cached: search.cached,
     historyCount: search.history.length,
     quotaNote: search.quotaNote,
-    buckets: bucketByGrade(listings),
+    buckets,
     listings,
+    raw: rawSearch ? rawPart(rawSearch.keyword, rawSearch.reference ?? null, rawSearch.search.history.map((row) => {
+      const verdict = judgeListing(target, row, "raw");
+      if (verdict.used && verdict.soldDate && verdict.soldDate < since) {
+        return { ...verdict, used: false, reason: `older than ${GRADING_SEARCH_DAYS} days (kept in history)` };
+      }
+      return verdict;
+    }), buckets) : null,
   };
 }
