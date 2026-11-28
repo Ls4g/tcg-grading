@@ -14,14 +14,15 @@ const card = cards.find((c) => c.versions.some((v) => v.label.toLowerCase().incl
 const version = card.versions.find((v) => v.label.toLowerCase().includes(versionHint.toLowerCase())) ?? card.versions[0];
 console.log(`\nPICKED: ${card.name} ${card.number} · ${card.setName} · ${version.label} · raw $${version.rawMarketUsd}`);
 
-const request = parsePriceRequest({ game, versionKey: version.key, language: lang === "japanese" ? "japanese" : "english" })!;
+const request = parsePriceRequest({ game, versionKey: version.key, language: lang === "japanese" ? "japanese" : "english", market: process.env.MARKET })!;
+console.log(`market: ${request.market.label} (${request.market.currency})`);
 const found = (await resolveRequest(request))!;
 console.log(`eBay search: ${found.keyword}`);
 const source = soldSourceFromEnv();
 if (!source) throw new Error("Set COMPSNIPER_API_KEY or APIFY_TOKEN.");
 console.log(`source: ${source.kind}`);
-const search = await searchGradedSales(source, found.keyword);
-const result = priceResult(found.resolved, request.language, found.keyword, search);
+const search = await searchGradedSales(source, found.keyword, request.market);
+const result = priceResult(found.resolved, request.language, found.keyword, search, request.market);
 console.log(`rows returned: ${search.rows.length} · ${search.quotaNote ?? "cached"}`);
 
 const advice = adviseOn(result.buckets, { rawCost: version.rawMarketUsd ?? 0, sellFeePct: 13, gradingCost: { PSA: 24.99, CGC: 20, BGS: 25 }, gradeOdds: { 10: 30, 9: 45, 8: 20, 7: 5 } });

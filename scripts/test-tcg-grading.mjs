@@ -359,4 +359,31 @@ assert.deepEqual(Object.fromEntries(csUrl.searchParams), {
   count: "240", relevance: "false", bestOfferPrice: "true",
 });
 
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping and sold-listing sources all pass.");
+// ---- UK market: eBay.co.uk in GBP, its own cache, never mixed with USD ----
+import { MARKETS, marketFrom, storeKeyFor } from "../lib/tcgGrading/market.ts";
+assert.equal(marketFrom("uk").site, "ebay.co.uk");
+assert.equal(marketFrom("anything else").id, "us");
+assert.equal(storeKeyFor("Umbreon VMAX 215/203 (PSA,CGC,BGS)", MARKETS.us), "Umbreon VMAX 215/203 (PSA,CGC,BGS)", "US keys unchanged, so saved history is kept");
+assert.equal(storeKeyFor("Umbreon VMAX 215/203 (PSA,CGC,BGS)", MARKETS.uk), "uk|Umbreon VMAX 215/203 (PSA,CGC,BGS)");
+assert.equal(new URL(compsniperUrl("Umbreon", MARKETS.uk)).searchParams.get("ebaySite"), "ebay.co.uk");
+const ukUmbreon = { ...umbreon, currency: "GBP" };
+assert.equal(judgeListing(ukUmbreon, row("Pokemon 2021 Umbreon VMAX 215/203 Alt Art Evolving Skies PSA 10", 2700, { soldCurrency: "GBP" })).used, true);
+assert.match(judgeListing(ukUmbreon, row("Pokemon 2021 Umbreon VMAX 215/203 Alt Art Evolving Skies PSA 10", 3400, { soldCurrency: "USD" })).reason, /priced in USD, not GBP/);
+assert.match(judgeListing(umbreon, row("Pokemon 2021 Umbreon VMAX 215/203 Alt Art Evolving Skies PSA 10", 2700, { soldCurrency: "GBP" })).reason, /priced in GBP, not USD/);
+
+// ---- Daily cap on new lookups (memory store when no Blob token) ----
+import { claimDailyLookups, dailyLimit, DailyLimitError } from "../lib/dailyLimit.ts";
+assert.equal(dailyLimit({}), 15);
+assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "40" }), 40);
+assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "zero" }), 15);
+const capDay = new Date("2030-01-01T12:00:00Z");
+assert.deepEqual(await claimDailyLookups(3, capDay, 5), { used: 3, limit: 5 });
+assert.deepEqual(await claimDailyLookups(2, capDay, 5), { used: 5, limit: 5 });
+await assert.rejects(claimDailyLookups(1, capDay, 5), (error) => error instanceof DailyLimitError && /limit of 5 new lookups is used up/.test(error.message));
+// A batch that would go over is refused whole, and nothing is counted.
+const capDay2 = new Date("2030-01-02T12:00:00Z");
+await claimDailyLookups(4, capDay2, 5);
+await assert.rejects(claimDailyLookups(3, capDay2, 5), /1 left, this needs 3/);
+assert.deepEqual(await claimDailyLookups(1, capDay2, 5), { used: 5, limit: 5 });
+
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market and daily cap all pass.");

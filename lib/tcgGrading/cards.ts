@@ -395,12 +395,12 @@ export async function resolveVersion(game: Game, versionKey: string): Promise<Re
   return version ? { card, version } : null;
 }
 
-export function targetFor(resolved: ResolvedVersion, language: "english" | "japanese"): CardTarget {
+export function targetFor(resolved: ResolvedVersion, language: "english" | "japanese", currency = "USD"): CardTarget {
   const { card, version } = resolved;
   const [number, printedTotal] = card.game === "pokemon" && card.number.includes("/")
     ? [card.number.split("/")[0], Number(card.number.split("/")[1])]
     : [card.number, null];
-  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [] };
+  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency };
 }
 
 /** One eBay search covering every grader: eBay treats (a,b,c) as OR. */

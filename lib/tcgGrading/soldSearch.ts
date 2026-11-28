@@ -10,7 +10,9 @@
 // The history is the point. eBay only shows 90 days; this keeps growing.
 
 import { APIFY_SOLD_ACTOR, APIFY_USD_PER_LISTING, hasSearchReserve, readApifyBudget } from "../apifyBudget.ts";
+import { claimDailyLookups } from "../dailyLimit.ts";
 import { keyFor, readJson, writeJson } from "../store.ts";
+import { MARKETS, storeKeyFor, type Market } from "./market.ts";
 import type { SoldRow } from "./listings.ts";
 
 export const GRADING_RESULTS = 80;
@@ -52,10 +54,10 @@ export const COMPSNIPER_API = "https://api.compsniper.com/v1/scrape";
 /** One request returns up to 240 listings for the same price, so take them all. */
 export const COMPSNIPER_RESULTS = 240;
 
-export function compsniperUrl(keyword: string) {
+export function compsniperUrl(keyword: string, market: Market = MARKETS.us) {
   const url = new URL(COMPSNIPER_API);
   url.searchParams.set("keyword", keyword);
-  url.searchParams.set("ebaySite", "ebay.com");
+  url.searchParams.set("ebaySite", market.site);
   url.searchParams.set("itemCondition", "any");
   url.searchParams.set("sold", "true");
   url.searchParams.set("count", String(COMPSNIPER_RESULTS));
@@ -66,8 +68,8 @@ export function compsniperUrl(keyword: string) {
   return url.toString();
 }
 
-async function compsniperSearch(key: string, keyword: string): Promise<{ rows: SoldRow[]; left: string | null }> {
-  const response = await fetch(compsniperUrl(keyword), {
+async function compsniperSearch(key: string, keyword: string, market: Market): Promise<{ rows: SoldRow[]; left: string | null }> {
+  const response = await fetch(compsniperUrl(keyword, market), {
     headers: { Authorization: `Bearer ${key}` },
     cache: "no-store",
     signal: AbortSignal.timeout(90_000),
@@ -106,12 +108,12 @@ async function readHistory(keyword: string): Promise<SoldRow[]> {
   return (await readJson<History>(await keyFor("history", keyword)))?.rows ?? [];
 }
 
-function runBody(keywords: string[]) {
+function runBody(keywords: string[], market: Market) {
   return {
     keywords,
     mode: "recent",
     count: GRADING_RESULTS,
-    ebaySite: "ebay.com",
+    ebaySite: market.site,
     itemCondition: "any",
     // Our own rules decide what counts; the actor's AI cleaning could drop
     // exactly the variant titles we need to see and explain.
@@ -162,12 +164,12 @@ export function gradingRunUrl(keywordCount = 1) {
   return url.toString();
 }
 
-async function runSearch(token: string, keywords: string[]): Promise<Map<string, SoldRow[]>> {
+async function runSearch(token: string, keywords: string[], market: Market): Promise<Map<string, SoldRow[]>> {
   const response = await fetch(gradingRunUrl(keywords.length), {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     cache: "no-store",
-    body: JSON.stringify(runBody(keywords)),
+    body: JSON.stringify(runBody(keywords, market)),
   });
   if (!response.ok) throw new Error(`The eBay sold-listing search failed (HTTP ${response.status}).`);
   const rows = (await response.json()) as ActorRow[];
@@ -192,8 +194,8 @@ async function requireReserve(token: string, keywordCount: number) {
   return budget;
 }
 
-export async function searchGradedSales(source: SoldSource, keyword: string): Promise<SoldSearchOutcome> {
-  const [result] = await searchGradedSalesBatch(source, [keyword]);
+export async function searchGradedSales(source: SoldSource, keyword: string, market: Market = MARKETS.us): Promise<SoldSearchOutcome> {
+  const [result] = await searchGradedSalesBatch(source, [keyword], market);
   return result;
 }
 
@@ -201,7 +203,7 @@ export async function searchGradedSales(source: SoldSource, keyword: string): Pr
  * Prices several cards in ONE paid Apify run (cached keywords are skipped and
  * cost nothing). Results come back in the same order as the keywords.
  */
-export async function searchGradedSalesBatch(source: SoldSource, keywords: string[]): Promise<SoldSearchOutcome[]> {
+export async function searchGradedSalesBatch(source: SoldSource, keywords: string[], market: Market = MARKETS.us): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
   if (!unique.length) return [];
   if (unique.length > BATCH_MAX_KEYWORDS) throw new Error(`At most ${BATCH_MAX_KEYWORDS} cards can be priced in one batch.`);
@@ -209,15 +211,18 @@ export async function searchGradedSalesBatch(source: SoldSource, keywords: strin
   const outcomes = new Map<string, SoldSearchOutcome>();
   const toFetch: string[] = [];
   for (const keyword of unique) {
-    const snapshot = await readJson<Snapshot>(await keyFor("sales", keyword));
+    const storeKey = storeKeyFor(keyword, market);
+    const snapshot = await readJson<Snapshot>(await keyFor("sales", storeKey));
     if (isFresh(snapshot)) {
-      outcomes.set(keyword, { rows: snapshot.rows, history: await readHistory(keyword), fetchedAt: snapshot.fetchedAt, cached: true, quotaNote: null });
+      outcomes.set(keyword, { rows: snapshot.rows, history: await readHistory(storeKey), fetchedAt: snapshot.fetchedAt, cached: true, quotaNote: null });
     } else {
       toFetch.push(keyword);
     }
   }
 
   if (toFetch.length) {
+    // Throws before any paid request when today's cap would be exceeded.
+    const today = await claimDailyLookups(toFetch.length);
     let fetched: Map<string, SoldRow[]>;
     let quotaNote: string | null = null;
     if (source.kind === "compsniper") {
@@ -226,21 +231,23 @@ export async function searchGradedSalesBatch(source: SoldSource, keywords: strin
       let left: string | null = null;
       for (let i = 0; i < toFetch.length; i += 3) {
         const chunk = toFetch.slice(i, i + 3);
-        const results = await Promise.all(chunk.map((keyword) => compsniperSearch(source.key, keyword)));
+        const results = await Promise.all(chunk.map((keyword) => compsniperSearch(source.key, keyword, market)));
         chunk.forEach((keyword, index) => fetched.set(keyword, results[index].rows));
         left = results.at(-1)?.left ?? left;
       }
       if (left !== null) quotaNote = `CompSniper requests left this month: ${left}`;
     } else {
       const budget = await requireReserve(source.token, toFetch.length);
-      fetched = await runSearch(source.token, toFetch);
+      fetched = await runSearch(source.token, toFetch, market);
       quotaNote = `Apify budget left this month: $${budget.remainingUsd.toFixed(2)}`;
     }
+    quotaNote = [`New lookups today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
     const fetchedAt = new Date().toISOString();
     for (const keyword of toFetch) {
       const rows = fetched.get(keyword) ?? [];
-      await writeJson(await keyFor("sales", keyword), { rows, fetchedAt } satisfies Snapshot);
-      const history = await mergeHistory(keyword, rows, fetchedAt);
+      const storeKey = storeKeyFor(keyword, market);
+      await writeJson(await keyFor("sales", storeKey), { rows, fetchedAt } satisfies Snapshot);
+      const history = await mergeHistory(storeKey, rows, fetchedAt);
       outcomes.set(keyword, { rows, history, fetchedAt, cached: false, quotaNote });
     }
   }

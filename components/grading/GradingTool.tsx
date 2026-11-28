@@ -6,12 +6,13 @@ import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type C
 import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGrading/cards";
 import { FEES_CHECKED, GRADER_GUIDES, PSA_PRICES_URL, PSA_TIERS, suggestPsaTier, waitText } from "@/lib/tcgGrading/gradingFees";
 import type { Company, Game, ListingVerdict } from "@/lib/tcgGrading/listings";
+import { MARKETS, type MarketId } from "@/lib/tcgGrading/market";
 import type { PriceResult } from "@/lib/tcgGrading/price";
 
 type Language = "english" | "japanese";
 type BatchItem = {
   game: Game; versionKey: string; language: Language; cardName: string; number: string; versionLabel: string;
-  /** Ungraded value: the TCGplayer price when known, editable per card. */
+  /** Ungraded value in the chosen market's currency: TCGplayer's price (converted for the UK) when known, editable per card. */
   rawMarketUsd: number | null;
   /** Condition preset name for this card (sets its grade odds). */
   condition?: string;
@@ -28,8 +29,10 @@ const BATCH_MAX = 10;
 const COMPANY_COLORS: Partial<Record<Company, string>> = { PSA: "#d6252a", CGC: "#1f5fbf", BGS: "#9a7b2f", SGC: "#1d1d1f", TAG: "#6b46c1", ACE: "#0f8b8d" };
 const TILE_LIMIT = 40;
 
-const money = (value: number) => `${value < 0 ? "−" : ""}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: Math.abs(value) < 100 ? 2 : 0, maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 })}`;
-const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
+const fmt = (value: number, symbol: string) => `${value < 0 ? "−" : ""}${symbol}${Math.abs(value).toLocaleString("en-GB", { minimumFractionDigits: Math.abs(value) < 100 ? 2 : 0, maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 })}`;
+/** Always US dollars: TCGplayer prices and PSA's US price list. */
+const usd = (value: number) => fmt(value, "$");
+const MARKET_STORAGE_KEY = "tcg-grading-market";
 
 const ODDS_PRESETS: Array<{ name: string; hint: string; odds: GradeOdds }> = [
   { name: "Pack fresh", hint: "Straight from the pack into a sleeve. Centred, no marks even under a light.", odds: { 10: 60, 9: 30, 8: 10, 7: 0 } },
@@ -63,6 +66,22 @@ function toOdds(text: Record<OddsGrade, string>): GradeOdds | null {
 }
 
 export default function GradingTool() {
+  const [marketId, setMarketId] = useState<MarketId>("us");
+  const market = MARKETS[marketId];
+  const [fx, setFx] = useState<{ rate: number; date: string } | null>(null);
+  const money = (value: number) => fmt(value, market.symbol);
+  const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
+  /** A TCGplayer US price in the chosen market's currency, or null when it can't be converted. */
+  const localRaw = (rawUsd: number | null | undefined) => {
+    if (rawUsd == null) return null;
+    if (market.currency === "USD") return rawUsd;
+    return fx ? Math.round(rawUsd * fx.rate * 100) / 100 : null;
+  };
+  const rawLabel = (rawUsd: number | null | undefined) => {
+    const local = localRaw(rawUsd);
+    if (rawUsd == null || local == null) return null;
+    return market.currency === "USD" ? money(local) : `≈${money(local)}`;
+  };
   const [game, setGame] = useState<Game>("pokemon");
   const [query, setQuery] = useState("");
   const [cards, setCards] = useState<CardResult[] | null>(null);
@@ -95,6 +114,7 @@ export default function GradingTool() {
     const costs = readJson<{ sellFeePct?: number; gradingCost?: Record<string, number | null> }>(COST_STORAGE_KEY);
     const odds = readJson<Record<OddsGrade, string>>(ODDS_STORAGE_KEY);
     const saved = readJson<BatchItem[]>(BATCH_STORAGE_KEY);
+    const savedMarket = readJson<MarketId>(MARKET_STORAGE_KEY);
     // One frame later so the eslint rule's "setState in effect" cascade warning
     // doesn't apply; this is a deliberate hydrate-from-storage step.
     const frame = requestAnimationFrame(() => {
@@ -104,6 +124,7 @@ export default function GradingTool() {
       }
       if (odds) setOddsText({ ...EMPTY_ODDS, ...odds });
       if (Array.isArray(saved)) setBatch(saved.slice(0, BATCH_MAX));
+      if (savedMarket === "uk" || savedMarket === "us") setMarketId(savedMarket);
       setRestored(true);
     });
     return () => cancelAnimationFrame(frame);
@@ -118,6 +139,23 @@ export default function GradingTool() {
   }, [restored, sellFeePct, gradingCost]);
   useEffect(() => { if (restored) writeJson(ODDS_STORAGE_KEY, oddsText); }, [restored, oddsText]);
   useEffect(() => { if (restored) writeJson(BATCH_STORAGE_KEY, batch); }, [restored, batch]);
+  useEffect(() => { if (restored) writeJson(MARKET_STORAGE_KEY, marketId); }, [restored, marketId]);
+  // UK: fetch today's USD->GBP rate once, to convert TCGplayer's US prices.
+  useEffect(() => {
+    if (marketId !== "uk" || fx) return;
+    let cancelled = false;
+    fetch("/api/fx").then((r) => r.json()).then((d) => { if (!cancelled && d?.usdToGbp) setFx(d.usdToGbp); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [marketId, fx]);
+
+  function chooseMarket(next: MarketId) {
+    if (next === marketId) return;
+    setMarketId(next);
+    // Prices from different markets are never mixed.
+    setSales(null);
+    setBatchRows(null);
+    setRawCost("");
+  }
 
   async function search(event: React.FormEvent) {
     event.preventDefault();
@@ -142,14 +180,16 @@ export default function GradingTool() {
     setCustomOpen(false);
     setCustomText("");
     setVersionKey(version?.key ?? "");
-    setRawCost(version?.rawMarketUsd != null && language === "english" ? String(version.rawMarketUsd) : "");
+    const local = language === "english" ? localRaw(version?.rawMarketUsd) : null;
+    setRawCost(local != null ? String(local) : "");
   }
 
   function pickVersion(version: CardVersion) {
     setVersionKey(version.key);
     setSales(null);
     setCustomOpen(false);
-    setRawCost(version.rawMarketUsd != null && language === "english" ? String(version.rawMarketUsd) : "");
+    const local = language === "english" ? localRaw(version.rawMarketUsd) : null;
+    setRawCost(local != null ? String(local) : "");
   }
 
   const typedVersion = card && customOpen ? customVersion(card.id, customText, card.game) : null;
@@ -174,7 +214,7 @@ export default function GradingTool() {
       const response = await fetch("/api/sales", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game: card.game, versionKey, language }),
+        body: JSON.stringify({ game: card.game, versionKey, language, market: marketId }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Price search failed.");
@@ -203,7 +243,7 @@ export default function GradingTool() {
     setBatch((prev) => [...prev, {
       game: card.game, versionKey, language, cardName: card.name, number: card.number,
       versionLabel: selectedVersion.label,
-      rawMarketUsd: numberOrNull(rawCost) ?? (language === "english" ? selectedVersion.rawMarketUsd : null),
+      rawMarketUsd: numberOrNull(rawCost) ?? (language === "english" ? localRaw(selectedVersion.rawMarketUsd) : null),
       condition: activePreset ?? "Looks clean",
       image: selectedVersion.image ?? card.image,
     }]);
@@ -217,7 +257,7 @@ export default function GradingTool() {
       const response = await fetch("/api/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: batch.map(({ game, versionKey, language }) => ({ game, versionKey, language })) }),
+        body: JSON.stringify({ items: batch.map(({ game, versionKey, language }) => ({ game, versionKey, language, market: marketId })) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Batch failed.");
@@ -432,6 +472,14 @@ export default function GradingTool() {
       <section className={card$}>
         {step(1, "Find your card", Boolean(card))}
         {!card && <p className="-mt-1 mb-3 text-sm text-[var(--muted)]">Choose the game, then type the card name or the number printed on it (for example OP05-119 or 4/102).</p>}
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-[var(--muted)]">Prices from</span>
+          {(["us", "uk"] as const).map((id) => (
+            <button key={id} type="button" className={chip(marketId === id)} onClick={() => chooseMarket(id)} aria-pressed={marketId === id}>
+              {MARKETS[id].label} ({MARKETS[id].symbol})
+            </button>
+          ))}
+        </div>
         <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex gap-2">
             <button type="button" className={chip(game === "pokemon")} onClick={() => { setGame("pokemon"); setCards(null); setCard(null); setSales(null); setLanguage("english"); }}>Pokémon</button>
@@ -461,7 +509,7 @@ export default function GradingTool() {
                         <span className="mt-2 block text-sm font-semibold leading-tight">{item.name}</span>
                         {version && <span className="block text-xs font-semibold leading-snug" style={{ color: "var(--action)" }}>{version.label}</span>}
                         <span className="block text-xs text-[var(--muted)]">{item.number} · {item.setName}</span>
-                        {version?.rawMarketUsd != null && <span className="block text-xs tabular-nums text-[var(--muted)]">{money(version.rawMarketUsd)} ungraded</span>}
+                        {rawLabel(version?.rawMarketUsd) && <span className="block text-xs tabular-nums text-[var(--muted)]">{rawLabel(version?.rawMarketUsd)} ungraded</span>}
                         {!version && item.versions.length > 1 && <span className="block text-xs text-[var(--muted)]">{item.versions.length} versions</span>}
                       </button>
                     </li>
@@ -498,7 +546,7 @@ export default function GradingTool() {
               <div className="mt-2 flex flex-wrap gap-2">
                 {card.versions.map((version) => (
                   <button key={version.key} type="button" className={chip(version.key === versionKey, true)} onClick={() => pickVersion(version)}>
-                    {version.label}{version.rawMarketUsd != null ? <span className="opacity-75"> · {money(version.rawMarketUsd)}</span> : ""}
+                    {version.label}{rawLabel(version.rawMarketUsd) ? <span className="opacity-75"> · {rawLabel(version.rawMarketUsd)}</span> : ""}
                   </button>
                 ))}
                 <button type="button" className={chip(customOpen)} onClick={() => setCustomOpen((open) => !open)}>Other version…</button>
@@ -526,7 +574,8 @@ export default function GradingTool() {
                     {(["english", "japanese"] as const).map((lang) => (
                       <button key={lang} type="button" className={chip(language === lang)} onClick={() => {
                         setLanguage(lang); setSales(null);
-                        setRawCost(lang === "english" && selectedVersion?.rawMarketUsd != null ? String(selectedVersion.rawMarketUsd) : "");
+                        const local = lang === "english" ? localRaw(selectedVersion?.rawMarketUsd) : null;
+                        setRawCost(local != null ? String(local) : "");
                       }}>
                         {lang === "english" ? "English" : "Japanese"}
                       </button>
@@ -552,11 +601,17 @@ export default function GradingTool() {
             </summary>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="text-sm">
-                <span className="block font-semibold">Ungraded value (USD)</span>
+                <span className="block font-semibold">Ungraded value ({market.currency})</span>
                 <input className={input} inputMode="decimal" value={rawCost} onChange={(e) => setRawCost(e.target.value)} placeholder="e.g. 25" />
                 <span className="text-xs text-[var(--muted)]">
                   What you could sell it for as it is. Grading only pays if it beats this.{" "}
-                  {selectedVersion?.rawMarketUsd != null && language === "english" ? `Filled in from TCGplayer (${money(selectedVersion.rawMarketUsd)}).` : "No market price known for this version, so enter your own."}
+                  {selectedVersion?.rawMarketUsd != null && language === "english"
+                    ? market.currency === "USD"
+                      ? `Filled in from TCGplayer (${usd(selectedVersion.rawMarketUsd)}).`
+                      : fx
+                        ? `Converted from TCGplayer's US price (${usd(selectedVersion.rawMarketUsd)}) at the ECB rate of ${fx.date}. UK prices can differ, so check it.`
+                        : `TCGplayer's US price is ${usd(selectedVersion.rawMarketUsd)}; the exchange rate isn't available, so enter your £ value.`
+                    : "No market price known for this version, so enter your own."}
                 </span>
               </label>
               <label className="text-sm">
@@ -573,15 +628,16 @@ export default function GradingTool() {
                     if (psaTenMedian != null && !psaTier) {
                       return (
                         <span className="text-xs text-[var(--muted)]">
-                          A PSA 10 of this card sells for over $1,500, so it needs one of PSA&apos;s higher tiers. Check the price on <a className="underline" href={PSA_PRICES_URL} target="_blank" rel="noreferrer">PSA&apos;s site</a>, then add postage.
+                          A PSA 10 of this card sells for over $1,500 in the US, so it needs one of PSA&apos;s higher tiers. Check the price on <a className="underline" href={PSA_PRICES_URL} target="_blank" rel="noreferrer">PSA&apos;s site</a>, then add postage.
                         </span>
                       );
                     }
                     const tier = psaTier ?? PSA_TIERS[0];
                     return (
                       <span className="text-xs text-[var(--muted)]">
-                        {psaTier ? `For this card's value, PSA ${tier.name} fits` : `PSA's cheapest open tier is ${tier.name} (cards worth up to ${money(tier.maxDeclaredUsd)})`}: {money(tier.feeUsd)} + postage, about {tier.turnaround[0]}–{tier.turnaround[1]} business days (PSA, checked {FEES_CHECKED}).{" "}
-                        <button type="button" className="underline" onClick={() => setGradingCost((prev) => ({ ...prev, PSA: String(tier.feeUsd) }))}>Use {money(tier.feeUsd)}</button>
+                        {market.currency !== "USD" && "PSA's US price list (UK submissions are priced differently, so enter what you pay in £): "}
+                        {psaTier ? `For this card's value, PSA ${tier.name} fits` : `PSA's cheapest open tier is ${tier.name} (cards worth up to ${usd(tier.maxDeclaredUsd)})`}: {usd(tier.feeUsd)} + postage, about {tier.turnaround[0]}–{tier.turnaround[1]} business days (PSA, checked {FEES_CHECKED}).{" "}
+                        {market.currency === "USD" && <button type="button" className="underline" onClick={() => setGradingCost((prev) => ({ ...prev, PSA: String(tier.feeUsd) }))}>Use {usd(tier.feeUsd)}</button>}
                       </span>
                     );
                   })()}
@@ -589,7 +645,7 @@ export default function GradingTool() {
                     const guide = GRADER_GUIDES[company]!;
                     return (
                       <span className="text-xs text-[var(--muted)]">
-                        Cheapest tiers reportedly {money(guide.entryFeeUsd[0])}–{money(guide.entryFeeUsd[1])} per card, roughly {guide.turnaround[0]}–{guide.turnaround[1]} working days ({guide.note}). Guides disagree, so check today&apos;s price on <a className="underline" href={guide.pricesUrl} target="_blank" rel="noreferrer">{company}&apos;s site</a>, then add postage.
+                        Cheapest tiers reportedly {usd(guide.entryFeeUsd[0])}–{usd(guide.entryFeeUsd[1])} per card (US prices), roughly {guide.turnaround[0]}–{guide.turnaround[1]} working days ({guide.note}). Guides disagree, so check today&apos;s price on <a className="underline" href={guide.pricesUrl} target="_blank" rel="noreferrer">{company}&apos;s site</a>, then add postage.
                       </span>
                     );
                   })()}
@@ -842,12 +898,12 @@ export default function GradingTool() {
                 </span>
                 <span className="text-[var(--muted)] transition group-open:rotate-180" aria-hidden="true">▾</span>
               </summary>
-              <ListingList items={[...items]} showReason={showReason} />
+              <ListingList items={[...items]} showReason={showReason} symbol={market.symbol} />
             </details>
           ))}
           <p className="px-1 text-xs text-[var(--muted)]">
             eBay search: <a className="underline" target="_blank" rel="noreferrer"
-              href={`https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(sales.keyword)}&LH_Sold=1&LH_Complete=1`}>“{sales.keyword}”</a>
+              href={`https://www.${MARKETS[sales.market ?? "us"].site}/sch/i.html?_nkw=${encodeURIComponent(sales.keyword)}&LH_Sold=1&LH_Complete=1`}>“{sales.keyword}”</a>
             {" "}· {sales.cached ? "cached result from" : "fetched"} {new Date(sales.fetchedAt).toLocaleString()}
             {" "}· {sales.historyCount} listing{sales.historyCount === 1 ? "" : "s"} on record
             {sales.quotaNote ? ` · ${sales.quotaNote}` : ""}
@@ -975,7 +1031,8 @@ export default function GradingTool() {
   );
 }
 
-function ListingList({ items, showReason = false }: { items: ListingVerdict[]; showReason?: boolean }) {
+function ListingList({ items, showReason = false, symbol }: { items: ListingVerdict[]; showReason?: boolean; symbol: string }) {
+  const money = (value: number) => fmt(value, symbol);
   if (!items.length) return <p className="mt-2 text-sm text-[var(--muted)]">None.</p>;
   return (
     <ul className="mt-2 space-y-3 text-sm">

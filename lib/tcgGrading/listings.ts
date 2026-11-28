@@ -45,6 +45,8 @@ export type CardTarget = {
   language: "english" | "japanese";
   /** Words the title must contain (typed "other version"). */
   mustMention?: string[];
+  /** Currency the market's sales are in; anything else is left out. Default USD. */
+  currency?: string;
 };
 
 export type Grade = { company: Company; grade: number; label: string };
@@ -235,7 +237,8 @@ export function judgeListing(target: CardTarget, row: SoldRow): ListingVerdict {
   if (!title) return reject("no title");
   if (!row.url) return reject("no link to the original listing");
   if (price === null) return reject("no sold price");
-  if ((row.soldCurrency ?? "USD").toUpperCase() !== "USD") return reject(`priced in ${row.soldCurrency}, not USD`);
+  const currency = (target.currency ?? "USD").toUpperCase();
+  if ((row.soldCurrency ?? currency).toUpperCase() !== currency) return reject(`priced in ${row.soldCurrency}, not ${currency}`);
   const max = toNumber(row.soldPriceMax);
   if (max !== null && max !== price) return reject("multi-variation listing; the sold variation is unclear");
   if (row.isBestOfferAccepted) return reject("best offer accepted; the real price paid is hidden");

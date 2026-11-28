@@ -1,4 +1,5 @@
 import { isAuthorized } from "@/lib/auth";
+import { DailyLimitError } from "@/lib/dailyLimit";
 import { parsePriceRequest, priceResult, resolveRequest } from "@/lib/tcgGrading/price";
 import { searchGradedSales, soldSourceFromEnv } from "@/lib/tcgGrading/soldSearch";
 
@@ -22,9 +23,10 @@ export async function POST(request: Request) {
   try {
     const found = await resolveRequest(item);
     if (!found) return Response.json({ error: "That card version could not be found at its source." }, { status: 404 });
-    const search = await searchGradedSales(source, found.keyword);
-    return Response.json(priceResult(found.resolved, item.language, found.keyword, search));
+    const search = await searchGradedSales(source, found.keyword, item.market);
+    return Response.json(priceResult(found.resolved, item.language, found.keyword, search, item.market));
   } catch (error) {
+    if (error instanceof DailyLimitError) return Response.json({ error: error.message }, { status: 429 });
     return Response.json({ error: error instanceof Error ? error.message : "The sold-price search failed." }, { status: 502 });
   }
 }

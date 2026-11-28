@@ -3,16 +3,20 @@
 
 import { resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
 import { bucketByGrade, dropPriceOutliers, dropRepeatSlabs, judgeListing, type GradeBucket, type ListingVerdict } from "./listings.ts";
+import { marketFrom, type Market, type MarketId } from "./market.ts";
 import { GRADING_SEARCH_DAYS, type SoldSearchOutcome } from "./soldSearch.ts";
 
 export type Language = "english" | "japanese";
 
-export type PriceRequest = { game: "pokemon" | "onepiece"; versionKey: string; language: Language };
+export type PriceRequest = { game: "pokemon" | "onepiece"; versionKey: string; language: Language; market: Market };
 
 export type PriceResult = {
   card: ResolvedVersion["card"];
   version: ResolvedVersion["version"];
   language: Language;
+  market: MarketId;
+  /** Currency every price in this result is in. */
+  currency: string;
   keyword: string;
   fetchedAt: string;
   cached: boolean;
@@ -27,12 +31,13 @@ export type PriceResult = {
 /** Reads and sanity-checks one request body item. Null when it's not usable. */
 export function parsePriceRequest(input: unknown): PriceRequest | null {
   if (!input || typeof input !== "object") return null;
-  const { game, versionKey, language } = input as Record<string, unknown>;
+  const { game, versionKey, language, market } = input as Record<string, unknown>;
   if ((game !== "pokemon" && game !== "onepiece") || typeof versionKey !== "string" || !versionKey) return null;
   return {
     game,
     versionKey: versionKey.slice(0, 120),
     language: language === "japanese" && game === "onepiece" ? "japanese" : "english",
+    market: marketFrom(market),
   };
 }
 
@@ -41,8 +46,8 @@ export async function resolveRequest(request: PriceRequest) {
   return resolved ? { resolved, keyword: soldSearchKeyword(resolved, request.language) } : null;
 }
 
-export function priceResult(resolved: ResolvedVersion, language: Language, keyword: string, search: SoldSearchOutcome): PriceResult {
-  const target = targetFor(resolved, language);
+export function priceResult(resolved: ResolvedVersion, language: Language, keyword: string, search: SoldSearchOutcome, market: Market = marketFrom("us")): PriceResult {
+  const target = targetFor(resolved, language, market.currency);
   // Judge the full history, not just the latest fetch, so nothing seen once is
   // lost. Prices older than the search window are shown but not counted.
   const since = new Date(Date.now() - GRADING_SEARCH_DAYS * 86_400_000).toISOString().slice(0, 10);
@@ -57,6 +62,8 @@ export function priceResult(resolved: ResolvedVersion, language: Language, keywo
     card: resolved.card,
     version: resolved.version,
     language,
+    market: market.id,
+    currency: market.currency,
     keyword,
     fetchedAt: search.fetchedAt,
     cached: search.cached,

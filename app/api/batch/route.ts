@@ -1,4 +1,5 @@
 import { isAuthorized } from "@/lib/auth";
+import { DailyLimitError } from "@/lib/dailyLimit";
 import { parsePriceRequest, priceResult, resolveRequest, type PriceResult } from "@/lib/tcgGrading/price";
 import { BATCH_MAX_KEYWORDS, searchGradedSalesBatch, soldSourceFromEnv } from "@/lib/tcgGrading/soldSearch";
 
@@ -17,6 +18,8 @@ export async function POST(request: Request) {
   }
   const raw = Array.isArray(payload.items) ? payload.items : [];
   const items = raw.map(parsePriceRequest);
+  // One market per batch: the first item's (the page sends the same for all).
+  const market = items[0]?.market;
   if (!items.length || items.some((item) => !item)) return Response.json({ error: "Every batch item needs a game and a version." }, { status: 400 });
   if (items.length > BATCH_MAX_KEYWORDS) return Response.json({ error: `At most ${BATCH_MAX_KEYWORDS} cards per batch.` }, { status: 400 });
 
@@ -26,16 +29,17 @@ export async function POST(request: Request) {
   try {
     const found = await Promise.all(items.map((item) => resolveRequest(item!)));
     const keywords = found.filter((f): f is NonNullable<typeof f> => f !== null).map((f) => f.keyword);
-    const searches = await searchGradedSalesBatch(source, keywords);
+    const searches = await searchGradedSalesBatch(source, keywords, market);
     const byKeyword = new Map(keywords.map((keyword, index) => [keyword, searches[index]]));
     const results: BatchItemResult[] = found.map((f, index) => {
       if (!f) return { ok: false, error: "That card version could not be found at its source." };
       const search = byKeyword.get(f.keyword);
       if (!search) return { ok: false, error: "No search result." };
-      return { ok: true, result: priceResult(f.resolved, items[index]!.language, f.keyword, search) };
+      return { ok: true, result: priceResult(f.resolved, items[index]!.language, f.keyword, search, market) };
     });
     return Response.json({ results });
   } catch (error) {
+    if (error instanceof DailyLimitError) return Response.json({ error: error.message }, { status: 429 });
     return Response.json({ error: error instanceof Error ? error.message : "The batch search failed." }, { status: 502 });
   }
 }
