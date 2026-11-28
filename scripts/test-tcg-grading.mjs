@@ -346,4 +346,17 @@ assert.equal(tcgdexToPokemonCard({ id: "sv03.5-006", localId: "006", name: "Char
 // A 0 price from the source means unknown, not free.
 assert.equal(tcgdexToPokemonCard({ id: "x-1", localId: "1", name: "X", set: { id: "x", name: "X" }, pricing: { tcgplayer: { normal: { marketPrice: 0, midPrice: 0 } } } }).tcgplayer.prices.normal.market, null);
 
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline and TCGdex mapping all pass.");
+// ---- Sold-listing source: CompSniper direct first, Apify as fallback ----
+import { compsniperUrl, soldSourceFromEnv } from "../lib/tcgGrading/soldSearch.ts";
+assert.deepEqual(soldSourceFromEnv({ COMPSNIPER_API_KEY: "cs_live_x", APIFY_TOKEN: "apify_x" }), { kind: "compsniper", key: "cs_live_x" });
+assert.deepEqual(soldSourceFromEnv({ APIFY_TOKEN: "apify_x" }), { kind: "apify", token: "apify_x" });
+assert.deepEqual(soldSourceFromEnv({ COMPSNIPER_API_KEY: "  ", APIFY_TOKEN: "apify_x" }), { kind: "apify", token: "apify_x" });
+assert.equal(soldSourceFromEnv({}), null);
+const csUrl = new URL(compsniperUrl("Umbreon VMAX 215/203 (PSA,CGC,BGS)"));
+assert.equal(csUrl.origin + csUrl.pathname, "https://api.compsniper.com/v1/scrape");
+assert.deepEqual(Object.fromEntries(csUrl.searchParams), {
+  keyword: "Umbreon VMAX 215/203 (PSA,CGC,BGS)", ebaySite: "ebay.com", itemCondition: "any", sold: "true",
+  count: "240", relevance: "false", bestOfferPrice: "true",
+});
+
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping and sold-listing sources all pass.");

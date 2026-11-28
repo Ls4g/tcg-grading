@@ -1,6 +1,6 @@
 # TCG Grading Check
 
-Look up a Pokémon or One Piece card, pick the exact version (1st Edition, Shadowless, Parallel, Manga, reprints…) and language, and see what it actually sold for graded on eBay.com over the last 90 days: median price per company and grade, profit after raw cost, fees and grading cost, and the lowest grade that still pays.
+Look up a Pokémon or One Piece card, pick the exact version (1st Edition, Shadowless, Parallel, Manga, reprints…) and language, and get a plain answer: grade it (and with which company) or sell it raw. Behind the answer: what it actually sold for graded on eBay.com over the last 90 days, per company and grade, and the profit after the ungraded value, selling fees and grading cost.
 
 Every listing used, and every listing excluded (with its reason and link), is shown so the numbers can be checked.
 
@@ -9,30 +9,33 @@ Every listing used, and every listing excluded (with its reason and link), is sh
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill in:
    - `APP_USERNAME` / `APP_PASSWORD`: the single shared login (browser sign-in prompt). With these unset, the app refuses every request.
-   - `APIFY_TOKEN`: used for eBay sold-listing searches.
+   - `COMPSNIPER_API_KEY`: eBay sold-listing searches through CompSniper's own API (preferred).
+   - `APIFY_TOKEN` (fallback): the same CompSniper data through its Apify actor, used only when `COMPSNIPER_API_KEY` is not set.
    - `BLOB_READ_WRITE_TOKEN` (optional locally; set automatically on Vercel): persistent cache and sales history.
 3. `npm run dev`
 
 ## What it does
 
-- **Grade odds → expected profit.** Enter your odds of a 10 / 9 / 8 / 7-or-lower (or pick a preset) and get one expected-profit number per grading company. Grades with no sales are reported as uncovered, not guessed.
-- **Batch.** Add up to 10 card versions, price them in one Apify run, and get a ranked table of the best grading candidates.
+- **A decision first.** "Grade it with PSA", "Sell it raw", or "Probably…" when sales are thin, with the raw-vs-graded comparison and best / likely / worst case underneath.
+- **Condition → odds.** Pick a condition (or type odds) for one expected-profit number per company. Grades with no sales use another company's price or the ungraded value, and say so.
+- **Binder mode.** Up to 10 cards, each with its own condition and ungraded value, sorted into grade / sell raw / not enough data with totals.
 - **Repeat slabs counted once.** Cert numbers are read from titles; the same slab sold twice is one data point.
-- **30-day trend** next to the 90-day median, per grade.
-- **PSA tier hint** from the expected sale price (PSA US list prices as of 2025; edit them in `lib/tcgGrading/gradingFees.ts`).
+- **Grading fees and waits** from `lib/tcgGrading/gradingFees.ts`, each with its source and check date (PSA from PSA's own announcements; CGC/BGS as reported ranges, never pre-filled).
 - **Every lookup is saved** (Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, otherwise memory): results are served from the store for 12 hours, and every listing ever seen is kept in `history/` so a price history builds up beyond eBay's 90-day window.
 
 ## Cost
 
-Each new card lookup is one capped Apify run of the CompSniper eBay sold-listings actor: up to 80 sold listings at $0.002 each (so at most $0.16, with an $0.18 ceiling), including the real accepted Best Offer price where it can be found. Repeat lookups of the same card within 12 hours are served from the store. Runs are refused when the Apify account has less than $0.50 plus the run's ceiling left of its monthly limit.
+With `COMPSNIPER_API_KEY`: one request per card looked up, whatever the number of listings (up to 240, with the real accepted Best Offer price where CompSniper finds it). The free plan includes 100 requests a month; paid plans start at $9 for 2,000 (about $0.005 per lookup). Repeat lookups of the same card within 12 hours are served from the store and cost nothing.
+
+Apify fallback: one capped run, up to 80 listings at $0.002 each (at most $0.16), refused when the Apify account is nearly out of monthly credit.
 
 ## Checks
 
 `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
 
-To look at the results UI without spending Apify credit, `node --experimental-strip-types scripts/dev-fixture.mts > fixture.json` builds a realistic `/api/sales` response from real titles; serve it to the page with a browser route mock.
+To look at the results UI without spending data requests, `node --experimental-strip-types scripts/dev-fixture.mts > fixture.json` builds a realistic `/api/sales` response from real titles; serve it to the page with a browser route mock.
 
 ## Data sources
 
 - Cards and raw prices: api.tcgdex.net for Pokémon (replaced api.pokemontcg.io, which shuts down on 1 Mar 2027), optcgapi.com for One Piece (both TCGplayer market prices)
-- Graded sold listings: eBay.com via the Apify actor `compsniper/compsniper-ebay-sold-listings` (switched from `caffein.dev/ebay-sold-listings` on 17 Nov 2026 after a side-by-side test)
+- Graded sold listings: eBay.com via CompSniper (`api.compsniper.com/v1/scrape`), or its Apify actor `compsniper/compsniper-ebay-sold-listings` as a fallback

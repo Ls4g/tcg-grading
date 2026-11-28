@@ -1,10 +1,10 @@
 // Dev only: one real lookup end to end, printed as text.
-//   APIFY_TOKEN=... node --experimental-strip-types scripts/dev-live-check.mts <game> "<search>" "<version label substring>" [japanese]
-// Spends Apify credit (one capped run, ~$0.16).
+//   COMPSNIPER_API_KEY=... node --experimental-strip-types scripts/dev-live-check.mts <game> "<search>" "<version label substring>" [japanese]
+// Spends one CompSniper request (or ~$0.16 of Apify credit when only APIFY_TOKEN is set).
 import { searchCards } from "../lib/tcgGrading/cards.ts";
 import { adviseOn } from "../lib/tcgGrading/advice.ts";
 import { parsePriceRequest, priceResult, resolveRequest } from "../lib/tcgGrading/price.ts";
-import { searchGradedSales } from "../lib/tcgGrading/soldSearch.ts";
+import { searchGradedSales, soldSourceFromEnv } from "../lib/tcgGrading/soldSearch.ts";
 
 const [game, query, versionHint, lang] = process.argv.slice(2);
 const cards = await searchCards(game as "pokemon" | "onepiece", query);
@@ -17,9 +17,12 @@ console.log(`\nPICKED: ${card.name} ${card.number} · ${card.setName} · ${versi
 const request = parsePriceRequest({ game, versionKey: version.key, language: lang === "japanese" ? "japanese" : "english" })!;
 const found = (await resolveRequest(request))!;
 console.log(`eBay search: ${found.keyword}`);
-const search = await searchGradedSales(process.env.APIFY_TOKEN ?? "x", found.keyword);
+const source = soldSourceFromEnv();
+if (!source) throw new Error("Set COMPSNIPER_API_KEY or APIFY_TOKEN.");
+console.log(`source: ${source.kind}`);
+const search = await searchGradedSales(source, found.keyword);
 const result = priceResult(found.resolved, request.language, found.keyword, search);
-console.log(`rows returned: ${search.rows.length} · budget left: $${search.budget?.remainingUsd?.toFixed(2)}`);
+console.log(`rows returned: ${search.rows.length} · ${search.quotaNote ?? "cached"}`);
 
 const advice = adviseOn(result.buckets, { rawCost: version.rawMarketUsd ?? 0, sellFeePct: 13, gradingCost: { PSA: 24.99, CGC: 20, BGS: 25 }, gradeOdds: { 10: 30, 9: 45, 8: 20, 7: 5 } });
 console.log(`\nVERDICT: ${advice.verdict}`);

@@ -27,7 +27,6 @@ const BATCH_MAX = 10;
 // Brand-ish colours, used only as small markers next to each company.
 const COMPANY_COLORS: Partial<Record<Company, string>> = { PSA: "#d6252a", CGC: "#1f5fbf", BGS: "#9a7b2f", SGC: "#1d1d1f", TAG: "#6b46c1", ACE: "#0f8b8d" };
 const TILE_LIMIT = 40;
-const COST_PER_LOOKUP_USD = 0.16;
 
 const money = (value: number) => `${value < 0 ? "−" : ""}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: Math.abs(value) < 100 ? 2 : 0, maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 })}`;
 const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
@@ -608,7 +607,7 @@ export default function GradingTool() {
               {inBatch ? "In batch ✓" : batch.length >= BATCH_MAX ? `Batch full (${BATCH_MAX})` : "+ Add to batch"}
             </button>
           </div>
-          <p className="mt-2 text-xs text-[var(--muted)]">Searches up to 80 eBay.com sold listings from the last 90 days. Each new search uses up to {money(COST_PER_LOOKUP_USD)} of the Apify budget; repeat lookups within 12 hours are free.</p>
+          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay.com sold listings from the last 90 days. Each new search uses one paid data request; looking up the same card again within 12 hours is free.</p>
         </section>
       )}
 
@@ -823,7 +822,7 @@ export default function GradingTool() {
                 {span && (
                   <p className="text-[var(--muted)]">
                     Sales used run from {span.from} to {span.to} ({span.days} day{span.days === 1 ? "" : "s"}).
-                    {span.days < 30 ? " eBay returns only the newest 80 listings, so for a card this busy the prices cover a short window, not 90 days." : ""}
+                    {span.days < 30 ? " Only the newest listings are fetched, so for a card this busy the prices cover a short window, not 90 days." : ""}
                   </p>
                 )}
                 <p className="text-xs text-[var(--muted)]">
@@ -851,7 +850,7 @@ export default function GradingTool() {
               href={`https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(sales.keyword)}&LH_Sold=1&LH_Complete=1`}>“{sales.keyword}”</a>
             {" "}· {sales.cached ? "cached result from" : "fetched"} {new Date(sales.fetchedAt).toLocaleString()}
             {" "}· {sales.historyCount} listing{sales.historyCount === 1 ? "" : "s"} on record
-            {sales.budgetRemainingUsd != null ? ` · Apify budget left this month: ${money(sales.budgetRemainingUsd)}` : ""}
+            {sales.quotaNote ? ` · ${sales.quotaNote}` : ""}
           </p>
         </section>
       )}
@@ -866,7 +865,7 @@ export default function GradingTool() {
             <div className="flex gap-2">
               <button type="button" className={quiet} onClick={() => { setBatch([]); setBatchRows(null); }} disabled={batchRunning}>Clear</button>
               <button type="button" className={button} onClick={runBatch} disabled={batchRunning || !batch.length}>
-                {batchRunning ? "Checking all… (up to a few minutes)" : `Check all · up to ${money(batch.length * COST_PER_LOOKUP_USD)}`}
+                {batchRunning ? "Checking all… (up to a few minutes)" : `Check all · ${batch.length} search${batch.length === 1 ? "" : "es"}`}
               </button>
             </div>
           </div>

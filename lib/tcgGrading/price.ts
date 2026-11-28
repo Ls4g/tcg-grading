@@ -18,7 +18,8 @@ export type PriceResult = {
   cached: boolean;
   /** How many listings we hold for this keyword across every fetch. */
   historyCount: number;
-  budgetRemainingUsd: number | null;
+  /** e.g. "CompSniper requests left this month: 93"; null when served from cache. */
+  quotaNote: string | null;
   buckets: GradeBucket[];
   listings: ListingVerdict[];
 };
@@ -60,7 +61,7 @@ export function priceResult(resolved: ResolvedVersion, language: Language, keywo
     fetchedAt: search.fetchedAt,
     cached: search.cached,
     historyCount: search.history.length,
-    budgetRemainingUsd: search.budget?.remainingUsd ?? null,
+    quotaNote: search.quotaNote,
     buckets: bucketByGrade(listings),
     listings,
   };

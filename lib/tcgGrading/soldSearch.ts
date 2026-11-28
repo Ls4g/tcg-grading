@@ -9,7 +9,7 @@
 //
 // The history is the point. eBay only shows 90 days; this keeps growing.
 
-import { APIFY_SOLD_ACTOR, APIFY_USD_PER_LISTING, hasSearchReserve, readApifyBudget, type ApifyBudget } from "../apifyBudget.ts";
+import { APIFY_SOLD_ACTOR, APIFY_USD_PER_LISTING, hasSearchReserve, readApifyBudget } from "../apifyBudget.ts";
 import { keyFor, readJson, writeJson } from "../store.ts";
 import type { SoldRow } from "./listings.ts";
 
@@ -30,8 +30,59 @@ export type SoldSearchOutcome = {
   history: SoldRow[];
   fetchedAt: string;
   cached: boolean;
-  budget: ApifyBudget | null;
+  /** What's left of the data allowance after this fetch, in words; null when cached or unknown. */
+  quotaNote: string | null;
 };
+
+/**
+ * Where sold listings come from. CompSniper's own API when a key is set
+ * (one request per card, whatever the count, ~$0.005 on a paid plan); the
+ * same data through the Apify actor otherwise ($0.002 per listing).
+ */
+export type SoldSource = { kind: "compsniper"; key: string } | { kind: "apify"; token: string };
+
+export function soldSourceFromEnv(env: Record<string, string | undefined> = process.env): SoldSource | null {
+  const key = env.COMPSNIPER_API_KEY?.trim();
+  if (key) return { kind: "compsniper", key };
+  const token = env.APIFY_TOKEN?.trim();
+  return token ? { kind: "apify", token } : null;
+}
+
+export const COMPSNIPER_API = "https://api.compsniper.com/v1/scrape";
+/** One request returns up to 240 listings for the same price, so take them all. */
+export const COMPSNIPER_RESULTS = 240;
+
+export function compsniperUrl(keyword: string) {
+  const url = new URL(COMPSNIPER_API);
+  url.searchParams.set("keyword", keyword);
+  url.searchParams.set("ebaySite", "ebay.com");
+  url.searchParams.set("itemCondition", "any");
+  url.searchParams.set("sold", "true");
+  url.searchParams.set("count", String(COMPSNIPER_RESULTS));
+  // Our own rules decide and explain what counts (see listings.ts).
+  url.searchParams.set("relevance", "false");
+  // The accepted Best Offer price, where CompSniper can find it.
+  url.searchParams.set("bestOfferPrice", "true");
+  return url.toString();
+}
+
+async function compsniperSearch(key: string, keyword: string): Promise<{ rows: SoldRow[]; left: string | null }> {
+  const response = await fetch(compsniperUrl(keyword), {
+    headers: { Authorization: `Bearer ${key}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(90_000),
+  });
+  const data = (await response.json().catch(() => null)) as { items?: ActorRow[]; error?: string; code?: string } | null;
+  if (!response.ok) {
+    const code = data?.code ? ` (${data.code})` : "";
+    if (response.status === 401 || response.status === 403) throw new Error(`CompSniper refused the API key${code}. Check COMPSNIPER_API_KEY.`);
+    if (response.status === 402 || data?.code === "quota_exceeded") throw new Error(`The CompSniper monthly request allowance is used up${code}. Upgrade the plan or wait for the reset.`);
+    if (response.status === 429) throw new Error(`CompSniper is rate-limiting searches${code}. Try again in a minute.`);
+    throw new Error(`The eBay sold-listing search failed (HTTP ${response.status}${code}).`);
+  }
+  if (!Array.isArray(data?.items)) throw new Error("The sold-listing search returned an unexpected response.");
+  return { rows: data.items.map(toSoldRow), left: response.headers.get("x-usage-remaining") };
+}
 
 function isFresh(snapshot: Snapshot | null): snapshot is Snapshot {
   return Boolean(snapshot && Date.now() - Date.parse(snapshot.fetchedAt) < CACHE_HOURS * 3_600_000);
@@ -141,8 +192,8 @@ async function requireReserve(token: string, keywordCount: number) {
   return budget;
 }
 
-export async function searchGradedSales(token: string, keyword: string): Promise<SoldSearchOutcome> {
-  const [result] = await searchGradedSalesBatch(token, [keyword]);
+export async function searchGradedSales(source: SoldSource, keyword: string): Promise<SoldSearchOutcome> {
+  const [result] = await searchGradedSalesBatch(source, [keyword]);
   return result;
 }
 
@@ -150,7 +201,7 @@ export async function searchGradedSales(token: string, keyword: string): Promise
  * Prices several cards in ONE paid Apify run (cached keywords are skipped and
  * cost nothing). Results come back in the same order as the keywords.
  */
-export async function searchGradedSalesBatch(token: string, keywords: string[]): Promise<SoldSearchOutcome[]> {
+export async function searchGradedSalesBatch(source: SoldSource, keywords: string[]): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
   if (!unique.length) return [];
   if (unique.length > BATCH_MAX_KEYWORDS) throw new Error(`At most ${BATCH_MAX_KEYWORDS} cards can be priced in one batch.`);
@@ -160,21 +211,37 @@ export async function searchGradedSalesBatch(token: string, keywords: string[]):
   for (const keyword of unique) {
     const snapshot = await readJson<Snapshot>(await keyFor("sales", keyword));
     if (isFresh(snapshot)) {
-      outcomes.set(keyword, { rows: snapshot.rows, history: await readHistory(keyword), fetchedAt: snapshot.fetchedAt, cached: true, budget: null });
+      outcomes.set(keyword, { rows: snapshot.rows, history: await readHistory(keyword), fetchedAt: snapshot.fetchedAt, cached: true, quotaNote: null });
     } else {
       toFetch.push(keyword);
     }
   }
 
   if (toFetch.length) {
-    const budget = await requireReserve(token, toFetch.length);
-    const fetched = await runSearch(token, toFetch);
+    let fetched: Map<string, SoldRow[]>;
+    let quotaNote: string | null = null;
+    if (source.kind === "compsniper") {
+      // One request per card; a few at a time to stay inside rate limits.
+      fetched = new Map();
+      let left: string | null = null;
+      for (let i = 0; i < toFetch.length; i += 3) {
+        const chunk = toFetch.slice(i, i + 3);
+        const results = await Promise.all(chunk.map((keyword) => compsniperSearch(source.key, keyword)));
+        chunk.forEach((keyword, index) => fetched.set(keyword, results[index].rows));
+        left = results.at(-1)?.left ?? left;
+      }
+      if (left !== null) quotaNote = `CompSniper requests left this month: ${left}`;
+    } else {
+      const budget = await requireReserve(source.token, toFetch.length);
+      fetched = await runSearch(source.token, toFetch);
+      quotaNote = `Apify budget left this month: $${budget.remainingUsd.toFixed(2)}`;
+    }
     const fetchedAt = new Date().toISOString();
     for (const keyword of toFetch) {
       const rows = fetched.get(keyword) ?? [];
       await writeJson(await keyFor("sales", keyword), { rows, fetchedAt } satisfies Snapshot);
       const history = await mergeHistory(keyword, rows, fetchedAt);
-      outcomes.set(keyword, { rows, history, fetchedAt, cached: false, budget });
+      outcomes.set(keyword, { rows, history, fetchedAt, cached: false, quotaNote });
     }
   }
 
