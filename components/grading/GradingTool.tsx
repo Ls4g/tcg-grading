@@ -9,7 +9,15 @@ import type { Company, Game, ListingVerdict } from "@/lib/tcgGrading/listings";
 import type { PriceResult } from "@/lib/tcgGrading/price";
 
 type Language = "english" | "japanese";
-type BatchItem = { game: Game; versionKey: string; language: Language; cardName: string; number: string; versionLabel: string; rawMarketUsd: number | null };
+type BatchItem = {
+  game: Game; versionKey: string; language: Language; cardName: string; number: string; versionLabel: string;
+  /** Ungraded value: the TCGplayer price when known, editable per card. */
+  rawMarketUsd: number | null;
+  /** Condition preset name for this card (sets its grade odds). */
+  condition?: string;
+  image?: string | null;
+};
+type BinderGroup = "grade" | "maybe" | "raw" | "nodata";
 type BatchRow = BatchItem & ({ ok: true; result: PriceResult } | { ok: false; error: string });
 
 const COST_STORAGE_KEY = "tcg-grading-costs";
@@ -195,7 +203,10 @@ export default function GradingTool() {
     if (!card || !selectedVersion || inBatch || batch.length >= BATCH_MAX) return;
     setBatch((prev) => [...prev, {
       game: card.game, versionKey, language, cardName: card.name, number: card.number,
-      versionLabel: selectedVersion.label, rawMarketUsd: language === "english" ? selectedVersion.rawMarketUsd : null,
+      versionLabel: selectedVersion.label,
+      rawMarketUsd: numberOrNull(rawCost) ?? (language === "english" ? selectedVersion.rawMarketUsd : null),
+      condition: activePreset ?? "Looks clean",
+      image: selectedVersion.image ?? card.image,
     }]);
     setBatchRows(null);
   }
@@ -296,19 +307,42 @@ export default function GradingTool() {
   const psaTier = psaTenMedian != null ? suggestPsaTier(psaTenMedian) : null;
 
   // Batch ranking: by expected profit at your odds, else by profit at a plain 10.
+  // Binder mode: each card is judged with its own ungraded value and its own
+  // condition, then sorted into what to grade and what to sell raw.
   const ranked = useMemo(() => {
     if (!batchRows) return null;
     return batchRows.map((row) => {
-      if (!row.ok) return { row, advice: null, score: Number.NEGATIVE_INFINITY, best: null as string | null, sales: 0 };
-      const itemCosts: CostInputs = { ...costs, rawCost: row.rawMarketUsd ?? costs.rawCost };
+      const preset = ODDS_PRESETS.find((p) => p.name === row.condition) ?? ODDS_PRESETS[1];
+      if (!row.ok) return { row, advice: null, group: "nodata" as BinderGroup, amount: null as number | null, preset };
+      const itemCosts: CostInputs = { ...costs, rawCost: row.rawMarketUsd ?? 0, gradeOdds: preset.odds };
       const itemAdvice = adviseOn(row.result.buckets, itemCosts);
-      const expected = itemAdvice.expected.find((e) => e.coveredPct >= 50);
-      const tens = itemAdvice.outcomes.filter((o) => o.grade === 10 && o.label === `${o.company} 10`).sort((a, b) => (b.net ?? b.uplift) - (a.net ?? a.uplift));
-      const score = expected ? expected.expectedNet : tens[0] ? (tens[0].net ?? tens[0].uplift) : Number.NEGATIVE_INFINITY;
-      const best = expected ? `${expected.company} (expected)` : tens[0] ? `${tens[0].label} (if it gets a 10)` : null;
-      return { row, advice: itemAdvice, score, best, sales: row.result.listings.filter((l) => l.used).length };
-    }).sort((a, b) => b.score - a.score);
+      const { tone, amount } = itemAdvice.headline;
+      const group: BinderGroup = amount == null ? "nodata" : amount <= 0 ? "raw" : tone === "thin" ? "maybe" : "grade";
+      return { row, advice: itemAdvice, group, amount, preset };
+    }).sort((a, b) => (b.amount ?? Number.NEGATIVE_INFINITY) - (a.amount ?? Number.NEGATIVE_INFINITY));
   }, [batchRows, costs]);
+  const binderSummary = useMemo(() => {
+    if (!ranked) return null;
+    const toGrade = ranked.filter((r) => r.group === "grade" || r.group === "maybe");
+    const fees = toGrade.reduce((sum, r) => {
+      const company = r.advice?.headline.company;
+      const fee = company ? costs.gradingCost[company] : null;
+      return sum + (typeof fee === "number" ? fee : 0);
+    }, 0);
+    const feesMissing = toGrade.some((r) => {
+      const company = r.advice?.headline.company;
+      return !company || typeof costs.gradingCost[company] !== "number";
+    });
+    return {
+      toGrade: toGrade.length,
+      sure: ranked.filter((r) => r.group === "grade").length,
+      raw: ranked.filter((r) => r.group === "raw").length,
+      nodata: ranked.filter((r) => r.group === "nodata").length,
+      profit: toGrade.reduce((sum, r) => sum + (r.amount ?? 0), 0),
+      fees,
+      feesMissing,
+    };
+  }, [ranked, costs]);
 
   const chip = (active: boolean, wrap = false) =>
     `${wrap ? "max-w-full text-left" : "whitespace-nowrap"} rounded-full border px-3.5 py-1.5 text-sm transition ${active ? "border-[var(--action)] bg-[var(--action)] text-white" : "border-[var(--line)] bg-[var(--surface)] hover:border-[var(--action)]"}`;
@@ -824,68 +858,116 @@ export default function GradingTool() {
 
       {(batch.length > 0 || batchRows) && (
         <section className={`${card$} mt-8`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">Batch <span className="font-normal text-[var(--muted)]">({batch.length}/{BATCH_MAX})</span></h2>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold">Should I grade my binder? <span className="font-normal text-[var(--muted)]">({batch.length}/{BATCH_MAX})</span></h2>
+              <p className="text-sm text-[var(--muted)]">Add cards with &ldquo;+ Add to batch&rdquo;, set each one&apos;s condition, then check them all at once.</p>
+            </div>
             <div className="flex gap-2">
               <button type="button" className={quiet} onClick={() => { setBatch([]); setBatchRows(null); }} disabled={batchRunning}>Clear</button>
               <button type="button" className={button} onClick={runBatch} disabled={batchRunning || !batch.length}>
-                {batchRunning ? "Pricing all… (up to a few minutes)" : `Price all · up to ${money(batch.length * COST_PER_LOOKUP_USD)}`}
+                {batchRunning ? "Checking all… (up to a few minutes)" : `Check all · up to ${money(batch.length * COST_PER_LOOKUP_USD)}`}
               </button>
             </div>
           </div>
-          <p className="mt-1 text-xs text-[var(--muted)]">One Apify run for every card not fetched in the last 12 hours. Ranked by expected profit at your odds, or by profit at a 10 if no odds are set. Raw cost per card is its TCGplayer price when known, else the raw cost above.</p>
           {batchError && <p role="alert" className="mt-3 rounded-xl px-4 py-3 text-sm" style={{ background: "var(--bad-soft)", color: "var(--bad)" }}>{batchError}</p>}
 
-          {!batchRows && (
-            <ul className="mt-3 space-y-1 text-sm">
-              {batch.map((item) => (
-                <li key={`${item.versionKey}-${item.language}`} className="flex items-center justify-between gap-2">
-                  <span>{item.cardName} · {item.number} · {item.versionLabel}{item.game === "onepiece" ? ` · ${item.language === "english" ? "EN" : "JP"}` : ""}{item.rawMarketUsd != null ? ` · ${money(item.rawMarketUsd)} raw` : ""}</span>
-                  <button type="button" className="text-xs underline" onClick={() => setBatch((prev) => prev.filter((b) => b !== item))}>remove</button>
+          {!ranked && (
+            <ul className="mt-3 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+              {batch.map((item, index) => (
+                <li key={`${item.versionKey}-${item.language}`} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+                  {item.image ? <img src={item.image} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded object-cover" /> : <span className="h-14 w-10 shrink-0 rounded border border-dashed border-[var(--line)]" aria-hidden="true" />}
+                  <span className="min-w-0 flex-1 basis-40">
+                    <span className="block font-semibold">{item.cardName}</span>
+                    <span className="block text-xs text-[var(--muted)]">{item.number} · {item.versionLabel}{item.game === "onepiece" ? ` · ${item.language === "english" ? "EN" : "JP"}` : ""}</span>
+                  </span>
+                  <div className="flex w-full gap-3 pl-[3.25rem] sm:w-auto sm:pl-0">
+                  <label className="text-xs">
+                      <span className="block text-[var(--muted)]">Condition</span>
+                    <select className="rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-sm" value={item.condition ?? "Looks clean"}
+                      onChange={(e) => setBatch((prev) => prev.map((b, i) => (i === index ? { ...b, condition: e.target.value } : b)))}>
+                      {ODDS_PRESETS.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                    </select>
+                  </label>
+                    <label className="text-xs">
+                      <span className="block text-[var(--muted)]">Ungraded $</span>
+                    <input className="w-20 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-sm tabular-nums" inputMode="decimal"
+                      value={item.rawMarketUsd ?? ""} placeholder="?"
+                      onChange={(e) => setBatch((prev) => prev.map((b, i) => (i === index ? { ...b, rawMarketUsd: numberOrNull(e.target.value) } : b)))} />
+                  </label>
+                  </div>
+                  <button type="button" className="ml-auto text-xs underline sm:ml-0" onClick={() => setBatch((prev) => prev.filter((b) => b !== item))}>remove</button>
                 </li>
               ))}
             </ul>
           )}
+          {!ranked && <p className="mt-2 text-xs text-[var(--muted)]">One search for every card not checked in the last 12 hours. Grading costs come from step 3.</p>}
 
-          {ranked && (
-            <div className="mt-3 overflow-x-auto">
-              {!gradeOdds && <div className="mb-3">{oddsEditor}</div>}
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--line)] text-left">
-                    <th className="py-2 pr-3">#</th><th className="py-2 pr-3">Card</th><th className="py-2 pr-3">Profit</th>
-                    <th className="hidden py-2 pr-3 sm:table-cell">Best route</th><th className="py-2 pr-3">Sales</th><th className="py-2 pr-3"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ranked.map((entry, index) => (
-                    <tr key={`${entry.row.versionKey}-${entry.row.language}`} className="border-b border-[var(--line)] align-top">
-                      <td className="py-2 pr-3 text-[var(--muted)]">{index + 1}</td>
-                      <td className="py-2 pr-3">
-                        <span className="font-semibold">{entry.row.cardName}</span>
-                        <span className="block text-xs text-[var(--muted)]">{entry.row.number} · {entry.row.versionLabel}{entry.row.game === "onepiece" ? ` · ${entry.row.language === "english" ? "EN" : "JP"}` : ""}</span>
-                        {!entry.row.ok && <span className="block text-xs" style={{ color: "var(--bad)" }}>{entry.row.error}</span>}
-                        {entry.advice?.warnings.length ? <span className="block text-xs text-[var(--muted)]">{entry.advice.warnings[0]}</span> : null}
-                      </td>
-                      <td className="py-2 pr-3 font-bold tabular-nums" style={{ color: entry.score > 0 ? "var(--good)" : "var(--bad)" }}>
-                        {Number.isFinite(entry.score) ? signed(entry.score) : "—"}
-                      </td>
-                      <td className="hidden py-2 pr-3 sm:table-cell">{entry.best ?? <span className="text-[var(--muted)]">no graded sales found</span>}</td>
-                      <td className="py-2 pr-3 tabular-nums">{entry.sales}</td>
-                      <td className="py-2 pr-3">
-                        {entry.row.ok && (
-                          <button type="button" className="text-xs underline" onClick={() => {
-                            const result = (entry.row as { result: PriceResult }).result;
-                            setCard(result.card); setVersionKey(result.version.key); setLanguage(result.language);
-                            setRawCost(entry.row.rawMarketUsd != null ? String(entry.row.rawMarketUsd) : ""); setSales(result); setCards(null);
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          }}>open</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {ranked && binderSummary && (
+            <div className="mt-4 space-y-4">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl p-3" style={{ background: toneSoft.good }}>
+                  <p className="text-2xl font-extrabold" style={{ color: toneColor.good }}>{binderSummary.toGrade}</p>
+                  <p className="text-xs font-semibold" style={{ color: toneColor.good }}>worth grading</p>
+                </div>
+                <div className="rounded-xl p-3" style={{ background: toneSoft.bad }}>
+                  <p className="text-2xl font-extrabold" style={{ color: toneColor.bad }}>{binderSummary.raw}</p>
+                  <p className="text-xs font-semibold" style={{ color: toneColor.bad }}>sell raw</p>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] p-3">
+                  <p className="text-2xl font-extrabold text-[var(--muted)]">{binderSummary.nodata}</p>
+                  <p className="text-xs font-semibold text-[var(--muted)]">not enough data</p>
+                </div>
+              </div>
+              {binderSummary.toGrade > 0 && (
+                <p className="text-sm">
+                  Grading the {binderSummary.toGrade} worth-it card{binderSummary.toGrade === 1 ? "" : "s"} should make about{" "}
+                  <span className="font-bold" style={{ color: toneColor.good }}>{signed(binderSummary.profit)}</span> more than selling them raw
+                  {binderSummary.fees > 0 ? `, after about ${money(binderSummary.fees)} in grading fees` : ""}
+                  {binderSummary.feesMissing ? " (some grading costs aren't entered in step 3, so this is before those fees)" : ""}.
+                  {binderSummary.toGrade > binderSummary.sure ? ` ${binderSummary.toGrade - binderSummary.sure} of them rest on few sales.` : ""}
+                </p>
+              )}
+
+              {([["grade", "Grade these"], ["maybe", "Probably worth grading (few sales)"], ["raw", "Sell these raw"], ["nodata", "Not enough data"]] as const).map(([group, title]) => {
+                const rows = ranked.filter((r) => r.group === group);
+                if (!rows.length) return null;
+                const color = group === "grade" ? toneColor.good : group === "maybe" ? toneColor.thin : group === "raw" ? toneColor.bad : "var(--muted)";
+                return (
+                  <div key={group}>
+                    <h3 className="text-sm font-bold" style={{ color }}>{title} ({rows.length})</h3>
+                    <ul className="mt-1.5 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+                      {rows.map((entry) => (
+                        <li key={`${entry.row.versionKey}-${entry.row.language}`} className="flex items-center gap-3 px-3 py-2.5">
+                          {entry.row.image ? <img src={entry.row.image} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded object-cover" /> : <span className="h-14 w-10 shrink-0 rounded border border-dashed border-[var(--line)]" aria-hidden="true" />}
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-semibold leading-tight">{entry.row.cardName} <span className="font-normal text-[var(--muted)]">· {entry.row.versionLabel}</span></span>
+                            <span className="block text-xs text-[var(--muted)]">
+                              {entry.advice ? entry.advice.headline.action : entry.row.ok ? "" : (entry.row as { error: string }).error}
+                              {" · "}{entry.preset.name}{entry.row.rawMarketUsd != null ? ` · ungraded ${money(entry.row.rawMarketUsd)}` : " · no ungraded value"}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-right">
+                            <span className="block font-bold tabular-nums" style={{ color }}>{entry.amount != null ? signed(entry.amount) : "—"}</span>
+                            {entry.row.ok && (
+                              <button type="button" className="text-xs underline" onClick={() => {
+                                const result = (entry.row as { result: PriceResult }).result;
+                                const preset = entry.preset;
+                                setCard(result.card); setVersionKey(result.version.key); setLanguage(result.language);
+                                setRawCost(entry.row.rawMarketUsd != null ? String(entry.row.rawMarketUsd) : "");
+                                setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(preset.odds[g])])) as Record<OddsGrade, string>);
+                                setSales(result); setCards(null);
+                                window.scrollTo({ top: 0, behavior: "smooth" });
+                              }}>details</button>
+                            )}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+              <button type="button" className={quiet} onClick={() => setBatchRows(null)}>Edit the list</button>
             </div>
           )}
         </section>
