@@ -188,8 +188,16 @@ assert.match(thinAdvice.verdict, /with PSA/);
 assert.match(thinAdvice.warnings.join("\n"), /BGS shows a higher expected profit/);
 
 assert.equal(suggestPsaTier(110)?.name, "Value");
-assert.equal(suggestPsaTier(800)?.name, "Regular");
-assert.equal(suggestPsaTier(20000), null);
+assert.equal(suggestPsaTier(110)?.feeUsd, 39.99);
+assert.equal(suggestPsaTier(800)?.name, "Standard");
+assert.equal(suggestPsaTier(1200)?.name, "Priority");
+// Above $1,500 the higher tiers' caps couldn't be confirmed: no guess.
+assert.equal(suggestPsaTier(5326), null);
+import { waitText } from "../lib/tcgGrading/gradingFees.ts";
+assert.equal(waitText("PSA", 800), "70–80 business days at PSA Standard");
+assert.equal(waitText("PSA", 9000), null);
+assert.match(waitText("CGC", 100), /working days at CGC's cheapest tiers/);
+assert.equal(waitText("TAG", 100), null);
 
 // ---- Typed "other version" ----
 import { customVersion, customVersionWords } from "../lib/tcgGrading/cards.ts";

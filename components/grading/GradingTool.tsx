@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type CostInputs, type GradeOdds, type OddsGrade } from "@/lib/tcgGrading/advice";
 import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGrading/cards";
-import { PSA_FEES_AS_OF, PSA_TIERS, suggestPsaTier } from "@/lib/tcgGrading/gradingFees";
+import { FEES_CHECKED, GRADER_GUIDES, PSA_PRICES_URL, PSA_TIERS, suggestPsaTier, waitText } from "@/lib/tcgGrading/gradingFees";
 import type { Company, Game, ListingVerdict } from "@/lib/tcgGrading/listings";
 import type { PriceResult } from "@/lib/tcgGrading/price";
 
@@ -29,11 +29,6 @@ const ODDS_PRESETS: Array<{ name: string; hint: string; odds: GradeOdds }> = [
   { name: "Looks clean", hint: "No wear you can see at arm's length, but you haven't checked closely or it's slightly off-centre.", odds: { 10: 30, 9: 45, 8: 20, 7: 5 } },
   { name: "Played", hint: "Some whitening on the edges, light scratches, or it has been in a binder or deck.", odds: { 10: 5, 9: 30, 8: 40, 7: 25 } },
 ];
-// Where to check current grading prices (we don't guess them for CGC/BGS).
-const GRADER_PRICE_LINKS: Partial<Record<Company, string>> = {
-  CGC: "https://www.cgccards.com/submit/",
-  BGS: "https://www.beckett.com/grading",
-};
 const EMPTY_ODDS: Record<OddsGrade, string> = { 10: "", 9: "", 8: "", 7: "" };
 
 function readJson<T>(key: string): T | null {
@@ -293,10 +288,12 @@ export default function GradingTool() {
   }, [used]);
 
   // PSA tier from the best plain-10 sale price (what you'd declare).
-  const psaTier = useMemo(() => {
-    const ten = sales?.buckets.filter((b) => b.grade === 10 && b.label === `${b.company} 10`).sort((a, b) => b.median - a.median)[0];
-    return ten ? suggestPsaTier(ten.median) : null;
-  }, [sales]);
+  // PSA's tier depends on the declared value: what a 10 would sell for.
+  const psaTenMedian = useMemo(
+    () => sales?.buckets.filter((b) => b.grade === 10 && b.label === `${b.company} 10`).sort((a, b) => b.median - a.median)[0]?.median ?? null,
+    [sales],
+  );
+  const psaTier = psaTenMedian != null ? suggestPsaTier(psaTenMedian) : null;
 
   // Batch ranking: by expected profit at your odds, else by profit at a plain 10.
   const ranked = useMemo(() => {
@@ -540,19 +537,29 @@ export default function GradingTool() {
                   <input className={input} inputMode="decimal" value={gradingCost[company] ?? ""} placeholder="Fee + postage, per card"
                     onChange={(e) => setGradingCost((prev) => ({ ...prev, [company]: e.target.value }))} />
                   {company === "PSA" && (() => {
+                    if (psaTenMedian != null && !psaTier) {
+                      return (
+                        <span className="text-xs text-[var(--muted)]">
+                          A PSA 10 of this card sells for over $1,500, so it needs one of PSA&apos;s higher tiers. Check the price on <a className="underline" href={PSA_PRICES_URL} target="_blank" rel="noreferrer">PSA&apos;s site</a>, then add postage.
+                        </span>
+                      );
+                    }
                     const tier = psaTier ?? PSA_TIERS[0];
                     return (
                       <span className="text-xs text-[var(--muted)]">
-                        {psaTier ? `For this card's value, PSA's ${tier.name} tier fits` : `PSA's cheapest tier (${tier.name}, cards worth up to ${money(tier.maxDeclaredUsd)})`}: {money(tier.feeUsd)} + postage ({PSA_FEES_AS_OF} list price).{" "}
+                        {psaTier ? `For this card's value, PSA ${tier.name} fits` : `PSA's cheapest open tier is ${tier.name} (cards worth up to ${money(tier.maxDeclaredUsd)})`}: {money(tier.feeUsd)} + postage, about {tier.turnaround[0]}–{tier.turnaround[1]} business days (PSA, checked {FEES_CHECKED}).{" "}
                         <button type="button" className="underline" onClick={() => setGradingCost((prev) => ({ ...prev, PSA: String(tier.feeUsd) }))}>Use {money(tier.feeUsd)}</button>
                       </span>
                     );
                   })()}
-                  {GRADER_PRICE_LINKS[company] && (
-                    <span className="text-xs text-[var(--muted)]">
-                      Check today&apos;s price on <a className="underline" href={GRADER_PRICE_LINKS[company]} target="_blank" rel="noreferrer">{company}&apos;s site</a>, then add postage.
-                    </span>
-                  )}
+                  {GRADER_GUIDES[company] && (() => {
+                    const guide = GRADER_GUIDES[company]!;
+                    return (
+                      <span className="text-xs text-[var(--muted)]">
+                        Cheapest tiers reportedly {money(guide.entryFeeUsd[0])}–{money(guide.entryFeeUsd[1])} per card, roughly {guide.turnaround[0]}–{guide.turnaround[1]} working days ({guide.note}). Guides disagree, so check today&apos;s price on <a className="underline" href={guide.pricesUrl} target="_blank" rel="noreferrer">{company}&apos;s site</a>, then add postage.
+                      </span>
+                    );
+                  })()}
                 </label>
               ))}
             </div>
@@ -622,7 +629,7 @@ export default function GradingTool() {
                       <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Grade with {focusCompany}</p>
                       <p className="mt-1 text-2xl font-extrabold tabular-nums">~{money(Math.max(0, youGet))}</p>
                       <p className="text-xs text-[var(--muted)]">
-                        if it gets a {likely.grade === 7 ? "7 or lower" : likely.grade}: sells ~{money(likely.salePrice)}, minus fees{focusGradingCost ? ` and the ${money(focusGradingCost)} grading cost` : ""}. Plus the wait for grading.
+                        if it gets a {likely.grade === 7 ? "7 or lower" : likely.grade}: sells ~{money(likely.salePrice)}, minus fees{focusGradingCost ? ` and the ${money(focusGradingCost)} grading cost` : ""}.{waitText(focusCompany, likely.salePrice) ? ` Wait: ${waitText(focusCompany, likely.salePrice)}.` : " Plus the wait for grading."}
                       </p>
                       {costs.rawCost > 0 && (
                         <p className="mt-1.5 text-sm font-bold tabular-nums" style={{ color: better > 0 ? toneColor.good : toneColor.bad }}>
