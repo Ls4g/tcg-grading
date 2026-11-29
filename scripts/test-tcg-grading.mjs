@@ -430,4 +430,51 @@ assert.equal(rawLooksRight(500, 154.02, 425).ok, false);
 assert.equal(rawLooksRight(30, null, 25).ok, false, "never above a 10's price");
 assert.equal(rawLooksRight(null, 10, null).ok, false);
 
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap and ungraded eBay value all pass.");
+// ---- PSA population: choosing the exact PSA card (real /v1/lookup results, 29 Nov 2026) ----
+import { choosePsaCard, populationOdds, psaLookupQuery } from "../lib/tcgGrading/population.ts";
+const umbreonCard = { game: "pokemon", id: "swsh7-215", name: "Umbreon VMAX", number: "215/203", setName: "Evolving Skies", rarity: "Secret Rare", image: null, versions: [] };
+const umbreonHolo = { key: "swsh7-215|holofoil", label: "Holo", rawMarketUsd: 2149, variantTags: [] };
+assert.equal(psaLookupQuery(umbreonCard), "Evolving Skies Umbreon VMAX 215");
+const umbreonPsa = [
+  { spec_id: 7598693, set: "Pokemon Sword & Shield Evolving Skies", number: "215", subject: "Full Art/Umbreon Vmax", variety: "Italian-Secret " },
+  { spec_id: 7572215, set: "Pokemon Sword & Shield Evolving Skies", number: "215", subject: "Full Art/Umbreon Vmax", variety: "Portuguese-Secret" },
+  { spec_id: 7992344, set: "Pokemon Sword & Shield Evolving Skies", number: "215", subject: "Full Art/Umbreon Vmax", variety: "Spanish-Secret" },
+  { spec_id: 5710675, set: "Pokemon Sword & Shield Evolving Skies", number: "215", subject: "Full Art/Umbreon Vmax", variety: "Secret" },
+  { spec_id: 6803798, set: "Pokemon Sword & Shield Evolving Skies", number: "215", subject: "Full Art/Noctali Vmax", variety: "French-Secret" },
+  { spec_id: 5732195, set: "Pokemon Sword & Shield Evolving Skies", number: "214", subject: "Full Art/Umbreon Vmax", variety: "Secret" },
+];
+assert.equal(choosePsaCard(umbreonPsa, umbreonCard, umbreonHolo, "english")?.spec_id, 5710675, "English print, not the Italian one CompsAPI's loose match picked");
+const luffyCard = { game: "onepiece", id: "OP05-119", name: "Monkey.D.Luffy", number: "OP05-119", setName: "Awakening of the New Era", rarity: "SEC", image: null, versions: [] };
+const luffyPsa = [
+  { spec_id: 9453354, set: "One Piece Japanese OP05-Awakening of the New Era", number: "119", subject: "Monkey D. Luffy", variety: null },
+  { spec_id: 9454309, set: "One Piece Japanese OP05-Awakening of the New Era", number: "119", subject: "Monkey D. Luffy", variety: "Alternate Art" },
+  { spec_id: 10080215, set: "One Piece OP05-Awakening of the New Era", number: "119", subject: "Monkey D. Luffy", variety: "Manga Alternate Art" },
+  { spec_id: 10080213, set: "One Piece OP05-Awakening of the New Era", number: "119", subject: "Monkey D. Luffy", variety: "Alternate Art" },
+  { spec_id: 10080309, set: "One Piece OP05-Awakening of the New Era", number: "119", subject: "Monkey D. Luffy", variety: null },
+  { spec_id: 10252454, set: "One Piece Simplified Chinese OP05-Awakening of the New Era", number: "119", subject: "Monkey D. Luffy", variety: "Alternate Art" },
+  { spec_id: 12372836, set: "One Piece OP09-Emperors in the New World", number: "119", subject: "Monkey D. Luffy", variety: null },
+];
+const opVersion = (label, variantTags) => ({ key: `OP05-119|${label}`, label, rawMarketUsd: null, variantTags });
+assert.equal(choosePsaCard(luffyPsa, luffyCard, opVersion("Alternate Art", ["alt-art"]), "english")?.spec_id, 10080213);
+assert.equal(choosePsaCard(luffyPsa, luffyCard, opVersion("Base", []), "english")?.spec_id, 10080309, "not the OP09 reprint");
+assert.equal(choosePsaCard(luffyPsa, luffyCard, opVersion("Manga", ["manga"]), "english")?.spec_id, 10080215);
+assert.equal(choosePsaCard(luffyPsa, luffyCard, opVersion("Alternate Art", ["alt-art"]), "japanese")?.spec_id, 9454309);
+assert.equal(choosePsaCard(luffyPsa, luffyCard, opVersion("Promo", ["promo"]), "english"), null, "promos: no confident match");
+const dragoniteCard = { game: "pokemon", id: "xy6-52", name: "Dragonite", number: "52/108", setName: "Roaring Skies", rarity: "Rare", image: null, versions: [] };
+const dragonitePsa = [
+  { spec_id: 2544208, set: "Pokemon XY Roaring Skies", number: "052", subject: "Dragonite-Holo", variety: "2016 Evolutions Blister" },
+  { spec_id: 2305376, set: "Pokemon XY Roaring Skies", number: "052", subject: "Dragonite-Reverse Foil", variety: null },
+  { spec_id: 2173081, set: "Pokemon XY Roaring Skies", number: "052", subject: "Dragonite-Holo", variety: null },
+  { spec_id: 4719415, set: "Pokemon XY Roaring Skies", number: "052", subject: "Dragonite", variety: "Storm Rider Theme Deck" },
+];
+assert.equal(choosePsaCard(dragonitePsa, dragoniteCard, { key: "xy6-52|holofoil", label: "Holo", rawMarketUsd: 29.7, variantTags: [] }, "english")?.spec_id, 2173081);
+assert.equal(choosePsaCard(dragonitePsa, dragoniteCard, { key: "xy6-52|reverseHolofoil", label: "Reverse Holo", rawMarketUsd: 30.66, variantTags: ["reverse-holo"] }, "english")?.spec_id, 2305376);
+// Two equally good candidates: refuse rather than guess.
+assert.equal(choosePsaCard([dragonitePsa[2], { ...dragonitePsa[2], spec_id: 1 }], dragoniteCard, { key: "x", label: "Holo", rawMarketUsd: null, variantTags: [] }, "english"), null);
+// Grade counts -> odds that add up to 100 ('authentic' ignored, half grades folded down).
+const popOdds = populationOdds({ authentic: { total: 1 }, "1": { total: 4 }, "7": { total: 4 }, "8": { total: 15 }, "8.5": { total: 1 }, "9": { total: 60 }, "10": { total: 59 } });
+assert.deepEqual(popOdds, { 10: 41, 9: 42, 8: 11, 7: 6 });
+assert.equal(Object.values(popOdds).reduce((a, b) => a + b, 0), 100);
+assert.equal(populationOdds({ authentic: { total: 3 } }), null);
+
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass.");

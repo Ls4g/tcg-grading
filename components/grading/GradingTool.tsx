@@ -7,6 +7,7 @@ import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGradi
 import { FEES_CHECKED, GRADER_GUIDES, PSA_PRICES_URL, PSA_TIERS, suggestPsaTier, waitText } from "@/lib/tcgGrading/gradingFees";
 import type { Company, Game, ListingVerdict } from "@/lib/tcgGrading/listings";
 import { MARKETS, type MarketId } from "@/lib/tcgGrading/market";
+import type { PopulationResult } from "@/lib/tcgGrading/population";
 import type { PriceResult } from "@/lib/tcgGrading/price";
 
 type Language = "english" | "japanese";
@@ -93,6 +94,8 @@ export default function GradingTool() {
   const [language, setLanguage] = useState<Language>("english");
   const [customText, setCustomText] = useState("");
   const [customOpen, setCustomOpen] = useState(false);
+  // PSA population for the selected version (CompsAPI), fetched on request.
+  const [pop, setPop] = useState<{ forKey: string; loading: boolean; result: PopulationResult | null; error: string; done: boolean } | null>(null);
   const [sales, setSales] = useState<PriceResult | null>(null);
   const [pricing, setPricing] = useState(false);
   const [pricingSeconds, setPricingSeconds] = useState(0);
@@ -457,6 +460,53 @@ export default function GradingTool() {
         ))}
       </div>
       {gradeOdds && <button type="button" className="mt-1 text-xs text-[var(--muted)] underline" onClick={() => setOddsText(EMPTY_ODDS)}>Clear odds</button>}
+      {card && versionKey && !versionKey.includes("|custom:") && (() => {
+        const popKey = `${versionKey}|${language}`;
+        const current = pop?.forKey === popKey ? pop : null;
+        const result = current?.result ?? null;
+        return (
+          <div className="mt-3 rounded-xl border border-[var(--line)] p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <span className="block font-semibold">Or use PSA&apos;s population</span>
+                <span className="block text-xs text-[var(--muted)]">How PSA has graded every copy sent in so far.</span>
+              </span>
+              <button type="button" className={quiet} disabled={current?.loading} onClick={async () => {
+                if (result) { setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(result.odds[g])])) as Record<OddsGrade, string>); return; }
+                setPop({ forKey: popKey, loading: true, result: null, error: "", done: false });
+                try {
+                  const response = await fetch("/api/population", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: card.game, versionKey, language }) });
+                  const data = await response.json();
+                  if (!response.ok) throw new Error(data.error ?? "PSA population lookup failed.");
+                  const found = data.result as PopulationResult | null;
+                  setPop({ forKey: popKey, loading: false, result: found, error: "", done: true });
+                  if (found) setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(found.odds[g])])) as Record<OddsGrade, string>);
+                } catch (err) {
+                  setPop({ forKey: popKey, loading: false, result: null, error: err instanceof Error ? err.message : "PSA population lookup failed.", done: true });
+                }
+              }}>
+                {current?.loading ? "Checking PSA…" : result ? "Use these odds" : "Use PSA population"}
+              </button>
+            </div>
+            {current?.error && <p className="mt-2 text-xs" style={{ color: "var(--bad)" }}>{current.error}</p>}
+            {current?.done && !current.error && !result && (
+              <p className="mt-2 text-xs text-[var(--muted)]">No PSA population found for exactly this version, so it wasn&apos;t used. Pick a condition instead.</p>
+            )}
+            {result && (
+              <div className="mt-2 text-xs">
+                <p>
+                  PSA has graded <span className="font-semibold">{result.totalGraded.toLocaleString("en-GB")}</span> copies of{" "}
+                  {result.card.url ? <a className="underline" href={result.card.url} target="_blank" rel="noreferrer">{result.card.set} #{result.card.number}{result.card.variety ? ` ${result.card.variety}` : ""}</a> : `${result.card.set} #${result.card.number}`}:{" "}
+                  <span className="font-semibold">{result.odds[10]}% got a 10</span>, {result.odds[9]}% a 9, {result.odds[8]}% an 8, {result.odds[7]}% 7 or lower.
+                </p>
+                <p className="mt-1" style={{ color: "var(--thin)" }}>
+                  These are the copies people chose to send in, usually their cleanest, so treat it as the best case for a clean card, not the odds for any copy.
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 
