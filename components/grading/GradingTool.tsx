@@ -570,12 +570,19 @@ export default function GradingTool() {
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {resultTiles.slice(0, TILE_LIMIT).map(({ item, version }) => (
                     <li key={`${item.game}-${version?.key ?? item.id}`}>
-                      <button type="button" onClick={() => pickCard(item, version ?? undefined)} className="h-full w-full rounded-xl border border-[var(--line)] p-2 text-left transition hover:border-[var(--action)] hover:shadow-sm">
+                      <button type="button" onClick={() => pickCard(item, version ?? undefined)} className="flex h-full w-full flex-col rounded-xl border border-[var(--line)] p-2 text-left transition hover:border-[var(--action)] hover:shadow-sm">
                         {(version?.image ?? item.image) && <img src={(version?.image ?? item.image) as string} alt="" loading="lazy" className="mx-auto aspect-[63/88] w-full rounded-lg object-contain" />}
                         <span className="mt-2 block text-sm font-semibold leading-tight">{item.name}</span>
                         {version && <span className="block text-xs font-semibold leading-snug" style={{ color: "var(--action)" }}>{version.label}</span>}
                         <span className="block text-xs text-[var(--muted)]">{item.number} · {item.setName}</span>
-                        {rawLabel(version?.rawMarketUsd) && <span className="block text-xs tabular-nums text-[var(--muted)]">{rawLabel(version?.rawMarketUsd)} ungraded</span>}
+                        {rawLabel(version?.rawMarketUsd) && (
+                          <span className="mt-auto block pt-2">
+                            <span className="flex items-baseline justify-between gap-2 rounded-lg px-2 py-1.5" style={{ background: "var(--good-soft)" }}>
+                              <span className="text-base font-bold tabular-nums" style={{ color: "var(--good)" }}>{rawLabel(version?.rawMarketUsd)}</span>
+                              <span className="text-[11px] font-medium text-[var(--muted)]">ungraded</span>
+                            </span>
+                          </span>
+                        )}
                         {!version && item.versions.length > 1 && <span className="block text-xs text-[var(--muted)]">{item.versions.length} versions</span>}
                       </button>
                     </li>
