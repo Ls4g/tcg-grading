@@ -17,27 +17,7 @@
   --bad-soft: #ffe3df;
   --thin: #8a5300;
   --thin-soft: #fff0c7;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14122a;
-    --surface: #1e1b3a;
-    --fg: #f3f0ff;
-    --muted: #aba6c8;
-    --line: #34305a;
-    --ink: #5d57a0;
-    --action: #6a4cf0;
-    --sun: #ffd23f;
-    --sun-fg: #1d1b3a;
-    --good: #4cc38a;
-    --good-soft: #13281e;
-    --bad: #f97066;
-    --bad-soft: #2d1513;
-    --thin: #f5b546;
-    --thin-soft: #2b2110;
-  }
+  color-scheme: light;
 }
 
 body {

@@ -2,7 +2,7 @@
 // Shared by the single-card and batch routes so both return the same shape.
 
 import { rawSearchKeyword, resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
-import { bucketByGrade, dropPriceOutliers, dropRepeatSlabs, judgeListing, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
+import { bucketByGrade, dropPriceOutliers, dropRepeatSlabs, estimateHiddenOffers, judgeListing, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
 import { marketFrom, type Market, type MarketId } from "./market.ts";
 import { GRADING_SEARCH_DAYS, type SoldSearchOutcome } from "./soldSearch.ts";
 
@@ -78,7 +78,7 @@ export function priceResult(
   // Judge the full history, not just the latest fetch, so nothing seen once is
   // lost. Prices older than the search window are shown but not counted.
   const since = new Date(Date.now() - GRADING_SEARCH_DAYS * 86_400_000).toISOString().slice(0, 10);
-  const listings = dropPriceOutliers(dropRepeatSlabs(search.history.map((row) => {
+  const listings = dropPriceOutliers(dropRepeatSlabs(estimateHiddenOffers(search.history).rows.map((row) => {
     const verdict = judgeListing(target, row);
     if (verdict.used && verdict.soldDate && verdict.soldDate < since) {
       return { ...verdict, used: false, reason: `older than ${GRADING_SEARCH_DAYS} days (kept in history)` };
@@ -99,7 +99,7 @@ export function priceResult(
     quotaNote: search.quotaNote,
     buckets,
     listings,
-    raw: rawSearch ? rawPart(rawSearch.keyword, rawSearch.reference ?? null, rawSearch.search.history.map((row) => {
+    raw: rawSearch ? rawPart(rawSearch.keyword, rawSearch.reference ?? null, estimateHiddenOffers(rawSearch.search.history).rows.map((row) => {
       const verdict = judgeListing(target, row, "raw");
       if (verdict.used && verdict.soldDate && verdict.soldDate < since) {
         return { ...verdict, used: false, reason: `older than ${GRADING_SEARCH_DAYS} days (kept in history)` };

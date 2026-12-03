@@ -483,14 +483,14 @@ export default function GradingTool() {
           <div className="mt-3 rounded-xl border border-[var(--line)] p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                <span className="block font-semibold">Or use PSA&apos;s population</span>
+                <span className="block font-semibold">Or use PSA&apos;s gem rate</span>
                 <span className="block text-xs text-[var(--muted)]">How PSA has graded every copy sent in so far.</span>
               </span>
               <button type="button" className={quiet} disabled={current?.loading} onClick={() => {
                 if (result) { setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(result.odds[g])])) as Record<OddsGrade, string>); return; }
                 void loadPopulation(card.game, versionKey, language, true);
               }}>
-                {current?.loading ? "Checking PSA…" : result ? "Use these odds" : "Use PSA population"}
+                {current?.loading ? "Checking PSA…" : result ? "Use these odds" : "Use PSA gem rate"}
               </button>
             </div>
             {current?.error && <p className="mt-2 text-xs" style={{ color: "var(--bad)" }}>{current.error}</p>}
@@ -808,9 +808,11 @@ export default function GradingTool() {
                       <p className="text-[var(--muted)]">No PSA population found for exactly this version.</p>
                     ) : (
                       <>
-                        <button type="button" className="font-bold underline" onClick={() => void loadPopulation(sales.card.game, sales.version.key, sales.language, false)}>
-                          Show how PSA has graded this card
+                        <button type="button" className="rounded-full border-2 border-[var(--ink)] px-4 py-2 text-sm font-extrabold shadow-[3px_3px_0_var(--ink)] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none" style={{ background: "var(--sun)", color: "var(--sun-fg)" }}
+                          onClick={() => void loadPopulation(sales.card.game, sales.version.key, sales.language, false)}>
+                          Show PSA gem rate
                         </button>
+                        <span className="mt-1.5 block text-[var(--muted)]">How many copies PSA has graded a 10, 9, 8 and lower.</span>
                         {heroPop?.error && <span className="mt-1 block" style={{ color: "var(--bad)" }}>{heroPop.error}</span>}
                       </>
                     )}
@@ -1169,7 +1171,7 @@ function ListingList({ items, showReason = false, symbol }: { items: ListingVerd
           )}
           <span className="min-w-0 break-words">
             <span className="font-semibold tabular-nums">{item.price != null ? money(item.price) : "—"}</span>
-            {item.bestOffer ? <span className="text-xs text-[var(--muted)]"> (accepted offer)</span> : ""}
+            {item.bestOffer ? <span className="text-xs text-[var(--muted)]">{item.offerEstimated ? ` (Best Offer, estimated: asked ${item.askingPrice != null ? money(item.askingPrice) : "?"}, real price hidden)` : " (accepted offer)"}</span> : ""}
             {item.grade ? ` · ${item.grade.label}` : ""}{item.soldDate ? ` · ${item.soldDate}` : ""}{item.cert ? ` · cert ${item.cert}` : ""} ·{" "}
             {item.url ? <a href={item.url} target="_blank" rel="noreferrer" className="underline">{item.title}</a> : item.title}
             {showReason && <span className="block text-xs text-[var(--muted)]">Excluded: {item.reason}</span>}
@@ -1188,7 +1190,7 @@ function PopBar({ result }: { result: PopulationResult }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-extrabold">PSA population</span>
+        <span className="text-[13px] font-extrabold">PSA gem rate: {result.odds[10]}% got a 10</span>
         <span className="text-[var(--muted)]">{result.totalGraded.toLocaleString("en-GB")} graded</span>
       </div>
       <div className="mt-1.5 flex h-4 gap-[3px] overflow-hidden rounded-full border-2 border-[var(--ink)]" role="img" aria-label={label}>
