@@ -113,8 +113,8 @@ assert.deepEqual(advice.crossGrade, ["CGC 9 ($125) sells for more than PSA 10 ($
 // PSA 9: 45*0.9-30-25 = -14.5 -> loses; PSA 10: 99-55 = 44 -> profit.
 const psa9 = advice.outcomes.find((o) => o.label === "PSA 9");
 assert.equal(psa9.net, -14.5);
-assert.match(advice.breakEven.join("\n"), /PSA: profitable from PSA 10 up/);
-assert.match(advice.breakEven.join("\n"), /CGC: profitable from CGC 9 up/);
+assert.match(advice.breakEven.join("\n"), /PSA: makes money at PSA 10 or better/);
+assert.match(advice.breakEven.join("\n"), /CGC: makes money at CGC 9 or better/);
 assert.match(advice.verdict, /Worth grading if it gets 9 or better/);
 
 const losing = adviseOn(buckets, { rawCost: 500, sellFeePct: 13, gradingCost: { PSA: 25, CGC: 20 } });
@@ -293,8 +293,8 @@ assert.equal(dropPriceOutliers(baseTens.slice(5, 8)).every((v) => v.used), true)
 assert.match(dropPriceOutliers([...baseTens.slice(0, 5), judgeListing(gear5, row("One Piece Monkey D. Luffy OP05-119 PSA 10 low", 9))]).find((v) => v.price === 9).reason, /under a third/);
 
 // ---- Headline (the big number the result leads with) ----
-assert.deepEqual(oddsAdvice.headline, { tone: "good", action: "Grade it with PSA", company: "PSA", amount: 13.4, label: "expected per card with PSA, at your odds" });
-assert.equal(thinAdvice.headline.label, "expected per card with PSA, at your odds");
+assert.deepEqual(oddsAdvice.headline, { tone: "good", action: "Grade it with PSA", company: "PSA", amount: 13.4, label: "expected profit with PSA" });
+assert.equal(thinAdvice.headline.label, "expected profit with PSA");
 assert.equal(losing.headline.tone, "bad");
 assert.equal(losing.headline.action, "Sell it raw");
 assert.ok(losing.headline.amount < 0);

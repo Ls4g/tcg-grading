@@ -228,7 +228,7 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
   const pairs: Array<{ low: BucketOutcome; high: BucketOutcome; ratio: number }> = [];
   for (const low of outcomes) {
     for (const high of outcomes) {
-      if (low.company === high.company || low.grade >= high.grade) continue;
+      if (low.company === high.company || low.grade >= high.grade || low.thin || high.thin) continue;
       if (low.median > high.median * 1.1) pairs.push({ low, high, ratio: low.median / high.median });
     }
   }
@@ -246,14 +246,17 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
   const companies = [...new Set(outcomes.map((o) => o.company))];
   const missingCosts = companies.filter((company) => costs.gradingCost[company] == null);
   for (const company of companies) {
-    const rows = outcomes.filter((o) => o.company === company).sort((a, b) => a.grade - b.grade);
     const value = (o: BucketOutcome) => o.net ?? o.uplift;
-    const lowestProfitable = rows.find((o) => value(o) > 0);
-    const costNote = costs.gradingCost[company] == null ? " (before grading cost — enter it above)" : "";
-    if (!lowestProfitable) {
-      breakEven.push(`${company}: no grade with recorded sales makes money${costNote}.`);
+    const solidRows = outcomes.filter((o) => o.company === company && !o.thin).sort((a, b) => b.grade - a.grade);
+    const costNote = costs.gradingCost[company] == null ? " Grading cost not entered yet." : "";
+    let lowest: BucketOutcome | null = null;
+    for (const o of solidRows) { if (value(o) > 0) lowest = o; else break; }
+    if (!solidRows.length) {
+      breakEven.push(`${company}: too few sales at any one grade to tell.`);
+    } else if (!lowest) {
+      breakEven.push(`${company}: no grade with enough sales makes money.${costNote}`);
     } else {
-      breakEven.push(`${company}: profitable from ${lowestProfitable.label} up (${money(value(lowestProfitable))} at that grade)${costNote}.`);
+      breakEven.push(`${company}: makes money at ${lowest.label} or better (${money(value(lowest))} profit at ${lowest.label}).${costNote}`);
     }
   }
 
@@ -277,7 +280,7 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
         : solid ? "Sell it raw" : "Probably better to sell raw",
       company: bestExpected.company,
       amount: bestExpected.expectedNet,
-      label: `expected per card with ${bestExpected.company}, at your odds`,
+      label: `expected profit with ${bestExpected.company}`,
     };
     verdict = bestExpected.expectedNet > 0
       ? `Worth grading at your odds: expected profit ${money(bestExpected.expectedNet)} per card with ${bestExpected.company}${others.length ? ` (${others.join(", ")})` : ""}.`

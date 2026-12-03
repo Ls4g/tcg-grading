@@ -786,9 +786,6 @@ export default function GradingTool() {
                 <p className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
                   <span className="font-display">{advice.headline.action}</span>
                 </p>
-                <p className="mt-1 text-xs font-bold text-[var(--muted)]">
-                  {sales.card.name} · {sales.version.label}{sales.card.game === "onepiece" ? ` · ${sales.language === "english" ? "English" : "Japanese"}` : ""}
-                </p>
                 {advice.headline.amount != null && (
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-2xl px-4 py-3" style={{ background: advice.headline.amount > 0 ? toneSoft.good : toneSoft.bad }}>
                     <span className="font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: advice.headline.amount > 0 ? toneColor.good : toneColor.bad }}>{signed(advice.headline.amount)}</span>
@@ -796,7 +793,7 @@ export default function GradingTool() {
                   </div>
                 )}
                 {tone === "thin" && (
-                  <p className="mt-2 rounded-xl px-3 py-2 text-sm font-bold" style={{ background: toneSoft.thin, color: toneColor.thin }}>Based on only a few sales, so treat it as a rough guide.</p>
+                  <p className="mt-2 text-sm font-bold" style={{ color: toneColor.thin }}>Few sales behind this. Treat it as a rough guide.</p>
                 )}
                 {canPop && (
                   <div className="mt-4 text-xs">
@@ -812,7 +809,6 @@ export default function GradingTool() {
                           onClick={() => void loadPopulation(sales.card.game, sales.version.key, sales.language, false)}>
                           Show PSA gem rate
                         </button>
-                        <span className="mt-1.5 block text-[var(--muted)]">How many copies PSA has graded a 10, 9, 8 and lower.</span>
                         {heroPop?.error && <span className="mt-1 block" style={{ color: "var(--bad)" }}>{heroPop.error}</span>}
                       </>
                     )}
@@ -973,11 +969,25 @@ export default function GradingTool() {
                 {advice.expected.length > 0 && (
                   <div>
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">How the expected profit is worked out</h3>
-                    <ul className="mt-1.5 space-y-1.5">
+                    <p className="mt-1 text-xs text-[var(--muted)]">Profit at each grade, weighted by its chance, then added up.</p>
+                    <ul className="mt-2 space-y-3">
                       {advice.expected.map((e) => (
                         <li key={e.company}>
-                          <span className="font-semibold">{e.company} {signed(e.expectedNet)}</span>
-                          <span className="block text-xs text-[var(--muted)]">{e.used.map((u) => `${u.oddsPct}% × ${u.label} ${signed(u.net)}`).join(" + ")}</span>
+                          <span className="font-semibold">{e.company}: {signed(e.expectedNet)} expected</span>
+                          <ul className="mt-1 space-y-0.5 text-xs">
+                            {e.used.map((u) => (
+                              <li key={u.grade} className="flex justify-between gap-3">
+                                <span>
+                                  {u.oddsPct}% chance of {u.grade === 7 ? "7 or lower" : `a ${u.grade}`}
+                                  <span className="text-[var(--muted)]">
+                                    {u.source === "other company" ? ` · no ${e.company} sales, ${u.label.replace(" (stand-in)", "")} price used` : u.source === "raw value" ? " · no sales, ungraded value used" : ""}
+                                    {u.thin ? " · few sales" : ""}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 font-semibold tabular-nums" style={{ color: u.net > 0 ? toneColor.good : toneColor.bad }}>{signed(u.net)}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </li>
                       ))}
                     </ul>
