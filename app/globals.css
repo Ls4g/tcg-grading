@@ -1,29 +1,36 @@
 @import "tailwindcss";
 
+/* Playful TCG look: warm paper background, ink outlines, purple action, sun-yellow highlight. */
 :root {
-  --bg: #f6f7f9;
+  --bg: #fff4e6;
   --surface: #ffffff;
-  --fg: #16181d;
-  --muted: #5d6470;
-  --line: #dde1e6;
-  --action: #1f6f4a;
-  --good: #1f7a4d;
-  --good-soft: #e8f4ee;
-  --bad: #b42318;
-  --bad-soft: #fdecea;
-  --thin: #a15c07;
-  --thin-soft: #fdf3e2;
+  --fg: #1d1b3a;
+  --muted: #5c5872;
+  --line: #e6d9c7;
+  --ink: #1d1b3a;
+  --action: #5b3fd9;
+  --sun: #ffd23f;
+  --sun-fg: #1d1b3a;
+  --good: #1e7f52;
+  --good-soft: #ddf7ea;
+  --bad: #b8321f;
+  --bad-soft: #ffe3df;
+  --thin: #8a5300;
+  --thin-soft: #fff0c7;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1013;
-    --surface: #16191e;
-    --fg: #eceef1;
-    --muted: #9aa1ad;
-    --line: #2a2f37;
-    --action: #2f8f62;
+    --bg: #14122a;
+    --surface: #1e1b3a;
+    --fg: #f3f0ff;
+    --muted: #aba6c8;
+    --line: #34305a;
+    --ink: #5d57a0;
+    --action: #6a4cf0;
+    --sun: #ffd23f;
+    --sun-fg: #1d1b3a;
     --good: #4cc38a;
     --good-soft: #13281e;
     --bad: #f97066;
@@ -36,8 +43,26 @@
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display), var(--font-body), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Outlined card with a hard offset shadow. */
+.chunky {
+  border: 2px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+/* Rainbow foil frame around card pictures. */
+.holo {
+  background: conic-gradient(from 200deg, #ff8fb1, #ffd23f, #7fe3c4, #8ea8ff, #d59bff, #ff8fb1);
 }
 
 @keyframes tcg-spin {

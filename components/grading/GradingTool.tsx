@@ -403,11 +403,11 @@ export default function GradingTool() {
   }, [ranked, costs]);
 
   const chip = (active: boolean, wrap = false) =>
-    `${wrap ? "max-w-full text-left" : "whitespace-nowrap"} rounded-full border px-3.5 py-1.5 text-sm transition ${active ? "border-[var(--action)] bg-[var(--action)] text-white" : "border-[var(--line)] bg-[var(--surface)] hover:border-[var(--action)]"}`;
-  const input = "w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-base outline-none focus:border-[var(--action)]";
-  const button = "rounded-lg bg-[var(--action)] px-5 py-2.5 font-semibold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60";
-  const quiet = "rounded-lg border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold transition hover:border-[var(--action)] disabled:opacity-60";
-  const card$ = "rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5";
+    `${wrap ? "max-w-full text-left" : "whitespace-nowrap"} rounded-full border-2 px-3.5 py-1.5 text-sm font-bold transition ${active ? "border-[var(--ink)] bg-[var(--action)] text-white" : "border-[var(--ink)] bg-[var(--surface)] hover:bg-[var(--bg)]"}`;
+  const input = "w-full rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-base outline-none focus:border-[var(--action)]";
+  const button = "rounded-full border-2 border-[var(--ink)] bg-[var(--action)] px-5 py-2.5 font-extrabold text-white shadow-[3px_3px_0_var(--ink)] transition hover:brightness-110 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-60";
+  const quiet = "rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] px-4 py-2 text-sm font-bold transition hover:bg-[var(--bg)] disabled:opacity-60";
+  const card$ = "rounded-3xl border-2 border-[var(--ink)] bg-[var(--surface)] p-4 sm:p-5";
   const toneColor = { good: "var(--good)", bad: "var(--bad)", thin: "var(--thin)" } as const;
   const toneSoft = { good: "var(--good-soft)", bad: "var(--bad-soft)", thin: "var(--thin-soft)" } as const;
 
@@ -418,6 +418,21 @@ export default function GradingTool() {
     ...costCompanies.filter((c) => numberOrNull(gradingCost[c] ?? "") != null).map((c) => `${c} ${money(numberOrNull(gradingCost[c] ?? "") ?? 0)}`),
     gradeOdds && oddsAreUsable(gradeOdds) ? `odds ${ODDS_GRADES.map((g) => gradeOdds[g]).join("/")}` : "no odds",
   ].join(" · ");
+
+  const loadPopulation = async (game: Game, key: string, lang: "english" | "japanese", apply: boolean) => {
+    const popKey = `${key}|${lang}`;
+    setPop({ forKey: popKey, loading: true, result: null, error: "", done: false });
+    try {
+      const response = await fetch("/api/population", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game, versionKey: key, language: lang }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "PSA population lookup failed.");
+      const found = data.result as PopulationResult | null;
+      setPop({ forKey: popKey, loading: false, result: found, error: "", done: true });
+      if (found && apply) setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(found.odds[g])])) as Record<OddsGrade, string>);
+    } catch (err) {
+      setPop({ forKey: popKey, loading: false, result: null, error: err instanceof Error ? err.message : "PSA population lookup failed.", done: true });
+    }
+  };
 
   const oddsEditor = (
     <div>
@@ -430,12 +445,12 @@ export default function GradingTool() {
       <p className="mt-0.5 text-xs text-[var(--muted)]">
         Pick the one that fits. It sets how likely each grade is, so the result can give you one expected profit instead of a profit per grade.
       </p>
-      <div className="mt-2 inline-flex w-full flex-wrap rounded-lg border border-[var(--line)] p-1 sm:w-auto" role="group" aria-label="Odds presets">
+      <div className="mt-2 inline-flex w-full flex-wrap rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] p-1 sm:w-auto" role="group" aria-label="Odds presets">
         {[...ODDS_PRESETS.map((p) => p.name), "Custom"].map((name) => {
           const active = name === "Custom" ? !activePreset && Boolean(gradeOdds) : activePreset === name;
           return (
             <button key={name} type="button" aria-pressed={active}
-              className={`flex-1 rounded-md px-3 py-1.5 text-sm transition sm:flex-none ${active ? "bg-[var(--action)] font-semibold text-white" : "hover:bg-[var(--bg)]"}`}
+              className={`flex-1 rounded-full px-3 py-1.5 text-sm font-bold transition sm:flex-none ${active ? "bg-[var(--action)] text-white" : "hover:bg-[var(--bg)]"}`}
               onClick={() => {
                 const preset = ODDS_PRESETS.find((p) => p.name === name);
                 if (preset) setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(preset.odds[g])])) as Record<OddsGrade, string>);
@@ -471,19 +486,9 @@ export default function GradingTool() {
                 <span className="block font-semibold">Or use PSA&apos;s population</span>
                 <span className="block text-xs text-[var(--muted)]">How PSA has graded every copy sent in so far.</span>
               </span>
-              <button type="button" className={quiet} disabled={current?.loading} onClick={async () => {
+              <button type="button" className={quiet} disabled={current?.loading} onClick={() => {
                 if (result) { setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(result.odds[g])])) as Record<OddsGrade, string>); return; }
-                setPop({ forKey: popKey, loading: true, result: null, error: "", done: false });
-                try {
-                  const response = await fetch("/api/population", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: card.game, versionKey, language }) });
-                  const data = await response.json();
-                  if (!response.ok) throw new Error(data.error ?? "PSA population lookup failed.");
-                  const found = data.result as PopulationResult | null;
-                  setPop({ forKey: popKey, loading: false, result: found, error: "", done: true });
-                  if (found) setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(found.odds[g])])) as Record<OddsGrade, string>);
-                } catch (err) {
-                  setPop({ forKey: popKey, loading: false, result: null, error: err instanceof Error ? err.message : "PSA population lookup failed.", done: true });
-                }
+                void loadPopulation(card.game, versionKey, language, true);
               }}>
                 {current?.loading ? "Checking PSA…" : result ? "Use these odds" : "Use PSA population"}
               </button>
@@ -493,8 +498,9 @@ export default function GradingTool() {
               <p className="mt-2 text-xs text-[var(--muted)]">No PSA population found for exactly this version, so it wasn&apos;t used. Pick a condition instead.</p>
             )}
             {result && (
-              <div className="mt-2 text-xs">
-                <p>
+              <div className="mt-3 text-xs">
+                <PopBar result={result} />
+                <p className="mt-2">
                   PSA has graded <span className="font-semibold">{result.totalGraded.toLocaleString("en-GB")}</span> copies of{" "}
                   {result.card.url ? <a className="underline" href={result.card.url} target="_blank" rel="noreferrer">{result.card.set} #{result.card.number}{result.card.variety ? ` ${result.card.variety}` : ""}</a> : `${result.card.set} #${result.card.number}`}:{" "}
                   <span className="font-semibold">{result.odds[10]}% got a 10</span>, {result.odds[9]}% a 9, {result.odds[8]}% an 8, {result.odds[7]}% 7 or lower.
@@ -513,10 +519,10 @@ export default function GradingTool() {
   const step = (n: number, title: string, done = false) => (
     <div className="mb-3 flex items-center gap-2.5">
       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-bold"
-        style={{ background: done ? "var(--action)" : "var(--bg)", color: done ? "#fff" : "var(--fg)", border: done ? "none" : "1px solid var(--line)" }}>
+        style={{ background: done ? "var(--action)" : "var(--sun)", color: done ? "#fff" : "var(--sun-fg)", border: "2px solid var(--ink)" }}>
         {done ? "✓" : n}
       </span>
-      <h2 className="text-lg font-bold">{title}</h2>
+      <h2 className="text-lg font-extrabold">{title}</h2>
     </div>
   );
 
@@ -530,7 +536,7 @@ export default function GradingTool() {
           <path d="M14.5 24.5l4 4 7.5-8" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Grading Check</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Grading Check</h1>
           <p className="text-sm text-[var(--muted)]">Real graded sold prices, and whether grading your card pays.</p>
         </div>
       </header>
@@ -570,15 +576,15 @@ export default function GradingTool() {
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {resultTiles.slice(0, TILE_LIMIT).map(({ item, version }) => (
                     <li key={`${item.game}-${version?.key ?? item.id}`}>
-                      <button type="button" onClick={() => pickCard(item, version ?? undefined)} className="flex h-full w-full flex-col rounded-xl border border-[var(--line)] p-2 text-left transition hover:border-[var(--action)] hover:shadow-sm">
+                      <button type="button" onClick={() => pickCard(item, version ?? undefined)} className="flex h-full w-full flex-col rounded-2xl border-2 border-[var(--ink)] bg-[var(--surface)] p-2 text-left transition hover:-translate-y-0.5 hover:shadow-[4px_4px_0_var(--ink)]">
                         {(version?.image ?? item.image) && <img src={(version?.image ?? item.image) as string} alt="" loading="lazy" className="mx-auto aspect-[63/88] w-full rounded-lg object-contain" />}
-                        <span className="mt-2 block text-sm font-semibold leading-tight">{item.name}</span>
-                        {version && <span className="block text-xs font-semibold leading-snug" style={{ color: "var(--action)" }}>{version.label}</span>}
+                        <span className="font-display mt-2 block text-sm font-extrabold leading-tight">{item.name}</span>
+                        {version && <span className="mt-1 block self-start rounded-full px-2 py-0.5 text-[11px] font-extrabold leading-snug text-white" style={{ background: "var(--action)" }}>{version.label}</span>}
                         <span className="block text-xs text-[var(--muted)]">{item.number} · {item.setName}</span>
                         {rawLabel(version?.rawMarketUsd) && (
                           <span className="mt-auto block pt-2">
-                            <span className="flex items-baseline justify-between gap-2 rounded-lg px-2 py-1.5" style={{ background: "var(--good-soft)" }}>
-                              <span className="text-base font-bold tabular-nums" style={{ color: "var(--good)" }}>{rawLabel(version?.rawMarketUsd)}</span>
+                            <span className="flex items-baseline justify-between gap-2 rounded-xl px-2 py-1.5" style={{ background: "var(--good-soft)" }}>
+                              <span className="font-display text-base font-extrabold tabular-nums" style={{ color: "var(--good)" }}>{rawLabel(version?.rawMarketUsd)}</span>
                               <span className="text-[11px] font-medium text-[var(--muted)]">ungraded</span>
                             </span>
                           </span>
@@ -594,7 +600,7 @@ export default function GradingTool() {
         )}
       </section>
 
-      {error && <p role="alert" className="mt-4 rounded-xl px-4 py-3 text-sm" style={{ background: "var(--bad-soft)", color: "var(--bad)" }}>{error}</p>}
+      {error && <p role="alert" className="mt-4 rounded-2xl border-2 px-4 py-3 text-sm font-bold" style={{ background: "var(--bad-soft)", color: "var(--bad)", borderColor: "var(--bad)" }}>{error}</p>}
 
       {card && (
         <section className={`${card$} mt-4`}>
@@ -602,17 +608,22 @@ export default function GradingTool() {
           <p className="-mt-1 mb-3 text-sm text-[var(--muted)]">
             The same card number comes in versions worth very different amounts. Tap the one that matches yours and check it against the picture. The price on each is what an ungraded copy sells for.
           </p>
-          <div className="grid gap-5 sm:grid-cols-[200px_1fr]">
-            <div className="flex gap-4 sm:block">
-              {(selectedVersion?.image ?? card.image) && <img src={(selectedVersion?.image ?? card.image) as string} alt={`${card.name}${selectedVersion ? `, ${selectedVersion.label}` : ""}`} className="w-32 shrink-0 rounded-xl shadow-md sm:w-full" />}
-              <div className="sm:mt-3">
-                <p className="text-xl font-bold leading-tight sm:hidden">{card.name}</p>
-                <p className="text-sm text-[var(--muted)] sm:hidden">{card.number} · {card.setName}{card.rarity ? ` · ${card.rarity}` : ""}</p>
-                <button type="button" className="mt-2 text-sm underline sm:mt-0" onClick={() => { setCard(null); setSales(null); }}>← Other results</button>
+          <div className="grid gap-5 sm:grid-cols-[260px_1fr]">
+            <div className="flex flex-col items-center text-center sm:items-stretch sm:text-left">
+              {(selectedVersion?.image ?? card.image) && (
+                <div className="holo w-56 rounded-[18px] p-1.5 shadow-[0_14px_30px_rgba(29,27,58,0.22)] sm:w-full">
+                  <img src={(selectedVersion?.image ?? card.image) as string} alt={`${card.name}${selectedVersion ? `, ${selectedVersion.label}` : ""}`} className="block w-full rounded-[13px]" />
+                </div>
+              )}
+              <div className="mt-3">
+                <p className="font-display text-2xl font-extrabold leading-tight sm:hidden">{card.name}</p>
+                {selectedVersion && <span className="mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white sm:hidden" style={{ background: "var(--action)" }}>{selectedVersion.label}</span>}
+                <p className="mt-1 text-sm text-[var(--muted)] sm:hidden">{card.number} · {card.setName}{card.rarity ? ` · ${card.rarity}` : ""}</p>
+                <button type="button" className="mt-2 text-sm font-bold underline sm:mt-0" onClick={() => { setCard(null); setSales(null); }}>← Other results</button>
               </div>
             </div>
             <div className="min-w-0">
-              <p className="hidden text-2xl font-bold leading-tight sm:block">{card.name}</p>
+              <p className="font-display hidden text-3xl font-extrabold leading-tight sm:block">{card.name}</p>
               <p className="hidden text-[var(--muted)] sm:block">{card.number} · {card.setName}{card.rarity ? ` · ${card.rarity}` : ""}</p>
 
               <p className="mt-4 text-sm font-semibold">Version</p>
@@ -762,31 +773,60 @@ export default function GradingTool() {
 
       {sales && advice && !pricing && (
         <section className="mt-4 space-y-4">
-          <div className="rounded-2xl border-2 p-5 sm:p-6" style={{ borderColor: toneColor[advice.headline.tone], background: toneSoft[advice.headline.tone] }}>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
-              {sales.card.name} · {sales.version.label}{sales.card.game === "onepiece" ? ` · ${sales.language === "english" ? "English" : "Japanese"}` : ""}
-            </p>
-            <p className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl" style={{ color: toneColor[advice.headline.tone] }}>
-              {advice.headline.action}
-            </p>
-            {advice.headline.amount != null && (
-              <p className="mt-1 text-base">
-                <span className="font-bold tabular-nums" style={{ color: advice.headline.amount > 0 ? toneColor.good : toneColor.bad }}>{signed(advice.headline.amount)}</span>{" "}
-                <span className="text-[var(--muted)]">{advice.headline.label}</span>
-              </p>
-            )}
-            {advice.headline.tone === "thin" && (
-              <p className="mt-2 text-sm font-medium" style={{ color: toneColor.thin }}>Based on only a few sales, so treat it as a rough guide.</p>
-            )}
-          </div>
+          {(() => {
+            const heroPopKey = `${sales.version.key}|${sales.language}`;
+            const heroPop = pop?.forKey === heroPopKey ? pop : null;
+            const canPop = !sales.version.key.includes("|custom:");
+            const tone = advice.headline.tone;
+            return (
+              <div className="chunky rounded-3xl bg-[var(--surface)] p-5 sm:p-6">
+                <p className="text-sm font-extrabold" style={{ color: tone === "good" ? toneColor.good : tone === "bad" ? toneColor.bad : toneColor.thin }}>
+                  {tone === "good" ? "Nice pull! Our call:" : "Our call:"}
+                </p>
+                <p className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+                  <span className="font-display">{advice.headline.action}</span>
+                </p>
+                <p className="mt-1 text-xs font-bold text-[var(--muted)]">
+                  {sales.card.name} · {sales.version.label}{sales.card.game === "onepiece" ? ` · ${sales.language === "english" ? "English" : "Japanese"}` : ""}
+                </p>
+                {advice.headline.amount != null && (
+                  <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-2xl px-4 py-3" style={{ background: advice.headline.amount > 0 ? toneSoft.good : toneSoft.bad }}>
+                    <span className="font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: advice.headline.amount > 0 ? toneColor.good : toneColor.bad }}>{signed(advice.headline.amount)}</span>
+                    <span className="text-sm font-bold">{advice.headline.label}</span>
+                  </div>
+                )}
+                {tone === "thin" && (
+                  <p className="mt-2 rounded-xl px-3 py-2 text-sm font-bold" style={{ background: toneSoft.thin, color: toneColor.thin }}>Based on only a few sales, so treat it as a rough guide.</p>
+                )}
+                {canPop && (
+                  <div className="mt-4 text-xs">
+                    {heroPop?.result ? (
+                      <PopBar result={heroPop.result} />
+                    ) : heroPop?.loading ? (
+                      <p className="text-[var(--muted)]">Checking PSA population…</p>
+                    ) : heroPop?.done && !heroPop.error ? (
+                      <p className="text-[var(--muted)]">No PSA population found for exactly this version.</p>
+                    ) : (
+                      <>
+                        <button type="button" className="font-bold underline" onClick={() => void loadPopulation(sales.card.game, sales.version.key, sales.language, false)}>
+                          Show how PSA has graded this card
+                        </button>
+                        {heroPop?.error && <span className="mt-1 block" style={{ color: "var(--bad)" }}>{heroPop.error}</span>}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {focusCompany && scenarios.length > 0 && (
             <div className={card$}>
               <h2 className="text-lg font-bold">Sell it raw, or grade it?</h2>
               <div className="mt-3 grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-[var(--line)] p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Sell raw now</p>
-                  <p className="mt-1 text-2xl font-extrabold tabular-nums">{costs.rawCost ? `~${money(costs.rawCost)}` : "?"}</p>
+                <div className="rounded-2xl border-2 border-[var(--ink)] bg-[var(--surface)] p-3">
+                  <p className="text-sm font-extrabold text-[var(--muted)]">Sell raw now</p>
+                  <p className="font-display mt-1 text-2xl font-extrabold tabular-nums">{costs.rawCost ? `~${money(costs.rawCost)}` : "?"}</p>
                   <p className="text-xs text-[var(--muted)]">{costs.rawCost ? (rawSource === "ebay" && sales?.raw ? `typical ungraded eBay sale (${sales.raw.count} sales), no waiting` : "its ungraded value, no waiting") : "enter the ungraded value in step 3"}</p>
                 </div>
                 {(() => {
@@ -794,14 +834,14 @@ export default function GradingTool() {
                   const youGet = likely.salePrice * keepShare - focusGradingCost;
                   const better = youGet - costs.rawCost;
                   return (
-                    <div className="rounded-xl border-2 p-3" style={{ borderColor: better > 0 ? toneColor.good : "var(--line)" }}>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Grade with {focusCompany}</p>
-                      <p className="mt-1 text-2xl font-extrabold tabular-nums">~{money(Math.max(0, youGet))}</p>
-                      <p className="text-xs text-[var(--muted)]">
+                    <div className="rounded-2xl border-2 border-[var(--ink)] p-3" style={better > 0 ? { background: "var(--sun)", color: "var(--sun-fg)" } : { background: "var(--surface)" }}>
+                      <p className="text-sm font-extrabold">Grade with {focusCompany}</p>
+                      <p className="font-display mt-1 text-2xl font-extrabold tabular-nums">~{money(Math.max(0, youGet))}</p>
+                      <p className="text-xs" style={{ opacity: 0.8 }}>
                         if it gets a {likely.grade === 7 ? "7 or lower" : likely.grade}: sells ~{money(likely.salePrice)}, minus fees{focusGradingCost ? ` and the ${money(focusGradingCost)} grading cost` : ""}.{waitText(focusCompany, likely.salePrice) ? ` Wait: ${waitText(focusCompany, likely.salePrice)}.` : " Plus the wait for grading."}
                       </p>
                       {costs.rawCost > 0 && (
-                        <p className="mt-1.5 text-sm font-bold tabular-nums" style={{ color: better > 0 ? toneColor.good : toneColor.bad }}>
+                        <p className="mt-1.5 text-sm font-extrabold tabular-nums" style={{ color: better > 0 ? "#14603d" : toneColor.bad }}>
                           {better > 0 ? `${money(better)} more than selling raw` : `${money(Math.abs(better))} less than selling raw`}
                         </p>
                       )}
@@ -810,19 +850,18 @@ export default function GradingTool() {
                 })()}
               </div>
 
-              <h3 className="mt-5 text-sm font-semibold">What could happen with {focusCompany}</h3>
-              <ul className="mt-2 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+              <h3 className="mt-5 text-lg font-extrabold">What could happen with {focusCompany}</h3>
+              <ul className="mt-2 space-y-2">
                 {scenarios.map((x) => {
                   const title = { best: "Best case", likely: "Most likely", worst: "Worst case" }[x.kind];
                   const gradeText = x.grade === 7 ? "≤7" : String(x.grade);
                   return (
-                    <li key={x.kind} className="flex items-center gap-3 px-3 py-2.5">
+                    <li key={x.kind} className="flex items-center gap-3 rounded-2xl px-3 py-2.5" style={{ background: x.net > 0 ? toneSoft.good : toneSoft.bad }}>
                       <span className="w-[7.5rem] shrink-0">
-                        <span className="inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-base font-extrabold tabular-nums"
-                          style={{ background: x.net > 0 ? toneSoft.good : toneSoft.bad, color: x.net > 0 ? toneColor.good : toneColor.bad }}>
+                        <span className="font-display block whitespace-nowrap text-xl font-extrabold tabular-nums">
                           {focusCompany} {gradeText}
                         </span>
-                        <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                        <span className="mt-0.5 block text-xs font-bold text-[var(--muted)]">
                           {title}{x.oddsPct ? ` · ${x.oddsPct}% chance` : ""}
                         </span>
                       </span>
@@ -830,7 +869,7 @@ export default function GradingTool() {
                         {x.source === "sales" ? `sells ~${money(x.salePrice)}` : x.source === "other company" ? `no ${focusCompany} sales; ${x.label.replace(" (stand-in)", "")} sells ~${money(x.salePrice)}` : `no sales at this grade; assumed to sell at its ungraded value`}
                         {x.thin ? " · few sales" : ""}
                       </span>
-                      <span className="shrink-0 text-right text-base font-bold tabular-nums" style={{ color: x.net > 0 ? toneColor.good : toneColor.bad }}>{signed(x.net)}</span>
+                      <span className="shrink-0 text-right text-lg font-extrabold tabular-nums" style={{ color: x.net > 0 ? toneColor.good : toneColor.bad }}>{signed(x.net)}</span>
                     </li>
                   );
                 })}
@@ -847,23 +886,20 @@ export default function GradingTool() {
             {(companyCards.length > 0 || missingCompanies.length > 0) && (
               <div className="grid gap-3 sm:grid-cols-3">
                 {companyCards.map((c, index) => (
-                  <div key={c.company} className="relative overflow-hidden rounded-2xl border bg-[var(--surface)] p-4 pl-5"
-                    style={{ borderColor: index === 0 && c.amount > 0 ? toneColor.good : "var(--line)" }}>
-                    <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: COMPANY_COLORS[c.company] ?? "var(--muted)" }} aria-hidden="true" />
+                  <div key={c.company} className={`rounded-3xl border-2 border-[var(--ink)] bg-[var(--surface)] p-4${index === 0 && c.amount > 0 ? " shadow-[4px_4px_0_var(--ink)]" : ""}`}>
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-bold tracking-wide">{c.company}</p>
+                      <p className="font-display flex items-center gap-2 text-lg font-extrabold"><span className="h-2.5 w-2.5 rounded-full" style={{ background: COMPANY_COLORS[c.company] ?? "var(--muted)" }} aria-hidden="true" />{c.company}</p>
                       {index === 0 && c.amount > 0 && <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: toneSoft.good, color: toneColor.good }}>Best pick</span>}
                       {c.thin && <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: toneSoft.thin, color: toneColor.thin }}>Few sales</span>}
                     </div>
-                    <p className="mt-1 text-2xl font-extrabold tabular-nums" style={{ color: c.amount > 0 ? toneColor.good : toneColor.bad }}>{signed(c.amount)}</p>
+                    <p className="font-display mt-1 text-2xl font-extrabold tabular-nums" style={{ color: c.amount > 0 ? toneColor.good : toneColor.bad }}>{signed(c.amount)}</p>
                     <p className="text-xs text-[var(--muted)]">{c.basis}</p>
                   </div>
                 ))}
                 {missingCompanies.map((company) => (
-                  <div key={company} className="relative overflow-hidden rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-4 pl-5 opacity-80">
-                    <span className="absolute inset-y-0 left-0 w-1.5 opacity-40" style={{ background: COMPANY_COLORS[company] ?? "var(--muted)" }} aria-hidden="true" />
-                    <p className="text-sm font-bold tracking-wide">{company}</p>
-                    <p className="mt-1 text-lg font-bold text-[var(--muted)]">Not enough sales data</p>
+                  <div key={company} className="rounded-3xl border-2 border-dashed border-[var(--muted)] bg-[var(--surface)] p-4">
+                    <p className="font-display text-lg font-extrabold">{company}</p>
+                    <p className="mt-1 text-base font-extrabold text-[var(--muted)]">Not enough sales data</p>
                     <p className="text-xs text-[var(--muted)]">Checked, but no {company} sales of this version in the last 90 days.</p>
                   </div>
                 ))}
@@ -876,7 +912,7 @@ export default function GradingTool() {
                 <p className="mt-0.5 text-sm text-[var(--muted)]">Tap a company to see what each grade sold for, and your profit after costs.</p>
                 <div className="mt-3 space-y-2">
                   {gradeGroups.map((group, index) => (
-                    <details key={group.company} open={index === 0} className="group rounded-xl border border-[var(--line)]">
+                    <details key={group.company} open={index === 0} className="group rounded-2xl border-2 border-[var(--line)]">
                       <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
                         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: COMPANY_COLORS[group.company] ?? "var(--muted)" }} aria-hidden="true" />
                         <span className="font-semibold">{group.company}</span>
@@ -916,7 +952,7 @@ export default function GradingTool() {
             )}
 
             {keyWarning && (
-              <div className="rounded-2xl px-4 py-3 text-sm" style={{ background: toneSoft.thin, color: "var(--fg)" }}>
+              <div className="rounded-2xl border-2 px-4 py-3 text-sm" style={{ background: toneSoft.thin, color: "var(--fg)", borderColor: "var(--thin)" }}>
                 <span className="font-semibold" style={{ color: toneColor.thin }}>Good to know: </span>
                 {keyWarning}
               </div>
@@ -1141,5 +1177,33 @@ function ListingList({ items, showReason = false, symbol }: { items: ListingVerd
         </li>
       ))}
     </ul>
+  );
+}
+
+const POP_COLORS: Record<OddsGrade, string> = { 10: "#3ddc84", 9: "#ffd23f", 8: "#ff8a65", 7: "#e2453a" };
+
+/** PSA population as one bar: the share of copies at 10, 9, 8 and 7 or lower. */
+function PopBar({ result }: { result: PopulationResult }) {
+  const label = ODDS_GRADES.map((g) => `${g === 7 ? "7 or lower" : `PSA ${g}`} ${result.odds[g]}%`).join(", ");
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[13px] font-extrabold">PSA population</span>
+        <span className="text-[var(--muted)]">{result.totalGraded.toLocaleString("en-GB")} graded</span>
+      </div>
+      <div className="mt-1.5 flex h-4 gap-[3px] overflow-hidden rounded-full border-2 border-[var(--ink)]" role="img" aria-label={label}>
+        {ODDS_GRADES.filter((g) => result.odds[g] > 0).map((g) => (
+          <div key={g} style={{ flex: result.odds[g], background: POP_COLORS[g] }} />
+        ))}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-bold">
+        {ODDS_GRADES.map((g) => (
+          <span key={g} className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-[3px] border border-[var(--ink)]" style={{ background: POP_COLORS[g] }} aria-hidden="true" />
+            {g === 7 ? "≤7" : g} · {result.odds[g]}%
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }

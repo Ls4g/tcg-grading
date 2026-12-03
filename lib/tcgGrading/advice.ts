@@ -302,7 +302,7 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
     const minGrade = Math.min(...profitable.filter((o) => o.company === best.company).map((o) => o.grade));
     headline = {
       tone: best.thin ? "thin" : "good",
-      action: best.grade === minGrade ? `Grade with ${best.company} only if it can get a ${best.grade}` : `Grade with ${best.company} if it can get a ${minGrade} or better`,
+      action: best.grade === minGrade ? `Grade with ${best.company} only if it can get ${best.grade === 8 ? "an" : "a"} ${best.grade}` : `Grade with ${best.company} if it can get ${minGrade === 8 ? "an" : "a"} ${minGrade} or better`,
       company: best.company,
       amount: value(best),
       label: `if it gets ${best.label}`,
