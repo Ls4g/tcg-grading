@@ -477,30 +477,4 @@ assert.deepEqual(popOdds, { 10: 41, 9: 42, 8: 11, 7: 6 });
 assert.equal(Object.values(popOdds).reduce((a, b) => a + b, 0), 100);
 assert.equal(populationOdds({ authentic: { total: 3 } }), null);
 
-// Hidden Best Offer prices: estimated from this search's own found offers, else 0.90 of asking.
-{
-  const { estimateHiddenOffers } = await import("../lib/tcgGrading/listings.ts");
-  const base = { url: "u", title: "Charizard 4/102 PSA 9", soldCurrency: "USD" };
-  const few = estimateHiddenOffers([{ ...base, soldPrice: 100, isBestOfferAccepted: true }]);
-  assert.equal(few.rows[0].soldPrice, 90);
-  assert.equal(few.rows[0].bestOfferEstimated, true);
-  assert.equal(few.ownRatio, false);
-  const v = judgeListing(zard([]), few.rows[0]);
-  assert.equal(v.used, true);
-  assert.equal(v.offerEstimated, true);
-  assert.equal(v.askingPrice, 100);
-  const own = estimateHiddenOffers([
-    { ...base, soldPrice: 80, askingPrice: 100, bestOfferPaid: true },
-    { ...base, soldPrice: 75, askingPrice: 100, bestOfferPaid: true },
-    { ...base, soldPrice: 70, askingPrice: 100, bestOfferPaid: true },
-    { ...base, soldPrice: 200, isBestOfferAccepted: true },
-    { ...base, soldPrice: 50 },
-  ]);
-  assert.equal(own.ownRatio, true);
-  assert.equal(own.ratio, 0.75);
-  assert.equal(own.rows[3].soldPrice, 150);
-  assert.equal(own.rows[4].soldPrice, 50);
-  assert.equal(own.estimated, 1);
-}
-
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass. Hidden Best Offer estimates pass.");
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass.");

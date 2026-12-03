@@ -30,9 +30,6 @@ export type SoldRow = {
   /** Set when soldPrice is the accepted Best Offer, not the asking price. */
   bestOfferPaid?: boolean | null;
   askingPrice?: string | number | null;
-  /** Set when soldPrice is an estimate: the accepted offer was hidden, so asking × offerRatio. */
-  bestOfferEstimated?: boolean | null;
-  offerRatio?: number | null;
   /** Where the item shipped from, as the marketplace shows it. */
   location?: string | null;
 };
@@ -69,9 +66,6 @@ export type ListingVerdict = {
   imageUrl: string | null;
   /** True when price is the accepted Best Offer (asking price was higher). */
   bestOffer: boolean;
-  /** True when the Best Offer price is estimated from the asking price (see estimateHiddenOffers). */
-  offerEstimated: boolean;
-  askingPrice: number | null;
   used: boolean;
   reason: string;
 };
@@ -259,34 +253,6 @@ function oppositeRarity(target: CardTarget, title: string): string | null {
  * slabs with a readable company + grade; `raw` keeps only ungraded single
  * near-mint copies, for the card's ungraded value.
  */
-/** Accepted offers are usually a little under the asking price: median 0.90 across 39 real found offers (Nov 2026; middle half 0.86–0.95). */
-export const DEFAULT_OFFER_RATIO = 0.9;
-const MIN_FOUND_FOR_OWN_RATIO = 3;
-
-/**
- * Best Offer sales whose accepted price CompSniper couldn't find would otherwise be dropped,
- * often a quarter of a card's sales. Price them at asking × the ratio paid on this search's own
- * found offers (3 or more), else DEFAULT_OFFER_RATIO, and mark them as estimated.
- */
-export function estimateHiddenOffers(rows: SoldRow[]): { rows: SoldRow[]; ratio: number; ownRatio: boolean; estimated: number } {
-  const ratios = rows
-    .filter((r) => r.bestOfferPaid)
-    .map((r) => { const paid = toNumber(r.soldPrice), asking = toNumber(r.askingPrice); return paid && asking ? paid / asking : null; })
-    .filter((x): x is number => x !== null && x > 0.2 && x <= 1)
-    .sort((a, b) => a - b);
-  const ownRatio = ratios.length >= MIN_FOUND_FOR_OWN_RATIO;
-  const ratio = ownRatio ? ratios[Math.floor((ratios.length - 1) / 2)] : DEFAULT_OFFER_RATIO;
-  let estimated = 0;
-  const out = rows.map((r) => {
-    if (!r.isBestOfferAccepted) return r;
-    const asking = toNumber(r.soldPrice);
-    if (asking === null) return r;
-    estimated += 1;
-    return { ...r, isBestOfferAccepted: false, bestOfferEstimated: true, offerRatio: ratio, askingPrice: asking, soldPrice: Math.round(asking * ratio * 100) / 100 };
-  });
-  return { rows: out, ratio, ownRatio, estimated };
-}
-
 export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | "raw" = "graded"): ListingVerdict {
   const title = (row.title ?? "").trim();
   const price = toNumber(row.soldPrice);
@@ -298,9 +264,7 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
     grade: parseGrade(title),
     cert: parseCert(title),
     imageUrl: row.imageUrl ?? null,
-    bestOffer: Boolean(row.bestOfferPaid || row.bestOfferEstimated),
-    offerEstimated: Boolean(row.bestOfferEstimated),
-    askingPrice: toNumber(row.askingPrice),
+    bestOffer: Boolean(row.bestOfferPaid),
   };
   const reject = (reason: string): ListingVerdict => ({ ...base, used: false, reason });
 

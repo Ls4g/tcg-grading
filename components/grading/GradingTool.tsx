@@ -1171,7 +1171,7 @@ function ListingList({ items, showReason = false, symbol }: { items: ListingVerd
           )}
           <span className="min-w-0 break-words">
             <span className="font-semibold tabular-nums">{item.price != null ? money(item.price) : "—"}</span>
-            {item.bestOffer ? <span className="text-xs text-[var(--muted)]">{item.offerEstimated ? ` (Best Offer, estimated: asked ${item.askingPrice != null ? money(item.askingPrice) : "?"}, real price hidden)` : " (accepted offer)"}</span> : ""}
+            {item.bestOffer ? <span className="text-xs text-[var(--muted)]"> (accepted offer)</span> : ""}
             {item.grade ? ` · ${item.grade.label}` : ""}{item.soldDate ? ` · ${item.soldDate}` : ""}{item.cert ? ` · cert ${item.cert}` : ""} ·{" "}
             {item.url ? <a href={item.url} target="_blank" rel="noreferrer" className="underline">{item.title}</a> : item.title}
             {showReason && <span className="block text-xs text-[var(--muted)]">Excluded: {item.reason}</span>}
