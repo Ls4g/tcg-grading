@@ -3,6 +3,7 @@
 
 import { UserButton } from "@clerk/nextjs";
 import BrandMark from "@/components/BrandMark";
+import ShareButton from "@/components/grading/ShareButton";
 import { useEffect, useMemo, useState } from "react";
 import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type CostInputs, type GradeOdds, type OddsGrade } from "@/lib/tcgGrading/advice";
 import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGrading/cards";
@@ -815,6 +816,17 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                     )}
                   </div>
                 )}
+                <ShareButton
+                  result={{
+                    name: sales.card.name,
+                    detail: [sales.card.setName, sales.card.number && `#${sales.card.number}`, sales.version.label, sales.language === "japanese" ? "Japanese" : ""].filter(Boolean).join(" · "),
+                    action: advice.headline.action,
+                    amount: advice.headline.amount != null ? signed(advice.headline.amount) : "",
+                    label: advice.headline.amount != null ? advice.headline.label : "",
+                    tone,
+                    image: sales.version.image ?? sales.card.image,
+                  }}
+                />
               </div>
             );
           })()}
