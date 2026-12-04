@@ -377,14 +377,14 @@ assert.equal(dailyLimit({}), 30);
 assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "40" }), 40);
 assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "zero" }), 30);
 const capDay = new Date("2030-01-01T12:00:00Z");
-assert.deepEqual(await claimDailyLookups(3, capDay, 5), { used: 3, limit: 5 });
-assert.deepEqual(await claimDailyLookups(2, capDay, 5), { used: 5, limit: 5 });
+assert.deepEqual(await claimDailyLookups(3, capDay, 5), { used: 3, limit: 5, userUsed: null, userLimit: null });
+assert.deepEqual(await claimDailyLookups(2, capDay, 5), { used: 5, limit: 5, userUsed: null, userLimit: null });
 await assert.rejects(claimDailyLookups(1, capDay, 5), (error) => error instanceof DailyLimitError && /limit of 5 new searches is used up/.test(error.message));
 // A batch that would go over is refused whole, and nothing is counted.
 const capDay2 = new Date("2030-01-02T12:00:00Z");
 await claimDailyLookups(4, capDay2, 5);
 await assert.rejects(claimDailyLookups(3, capDay2, 5), /1 left, this needs 3/);
-assert.deepEqual(await claimDailyLookups(1, capDay2, 5), { used: 5, limit: 5 });
+assert.deepEqual(await claimDailyLookups(1, capDay2, 5), { used: 5, limit: 5, userUsed: null, userLimit: null });
 
 // ---- Ungraded (raw) value from eBay: real titles from live runs, 28 Nov 2026 ----
 import { rawLooksRight, summarizeRaw } from "../lib/tcgGrading/listings.ts";
@@ -497,4 +497,29 @@ assert.equal(populationOdds({ authentic: { total: 3 } }), null);
   assert.match(out[6].reason, /older than 180 days/);
 }
 
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass. Older-sale window passes.");
+// Beta codes: one account per code, switch-off locks it; per-account daily cap.
+{
+  const beta = await import("../lib/beta.ts");
+  const [a, b] = await beta.createCodes(2, "test");
+  assert.match(a.code, /^[A-HJ-NP-Z2-9]{8}$/);
+  await beta.redeemCode("user_1", "one@example.com", beta.formatCode(a.code).toLowerCase());
+  assert.equal(await beta.isMember("user_1"), true);
+  await beta.redeemCode("user_1", "one@example.com", a.code); // same account again is fine
+  await assert.rejects(beta.redeemCode("user_2", null, a.code), /already been used/);
+  await assert.rejects(beta.redeemCode("user_2", null, "NOPE-NOPE"), /isn't valid/);
+  assert.equal(await beta.isMember("user_2"), false);
+  await beta.setCodeDisabled(a.code, true);
+  assert.equal(await beta.isMember("user_1"), false);
+  await assert.rejects(beta.redeemCode("user_3", null, a.code), /isn't valid/);
+  await beta.redeemCode("user_2", null, b.code);
+  assert.equal(await beta.isMember("user_2"), true);
+
+  const { claimDailyLookups: claim, DailyLimitError: LimitError } = await import("../lib/dailyLimit.ts");
+  const when = new Date("2031-01-01T10:00:00Z");
+  await claim(2, when, 100, "user_9", 4);
+  await claim(2, when, 100, "user_9", 4);
+  await assert.rejects(claim(2, when, 100, "user_9", 4), (e) => e instanceof LimitError && /Your daily limit of 4/.test(e.message));
+  await claim(2, when, 100, "user_8", 4);
+}
+
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass. Beta codes and per-account limits pass. Older-sale window passes.");

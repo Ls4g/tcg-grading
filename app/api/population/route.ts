@@ -1,11 +1,12 @@
-import { isAuthorized } from "@/lib/auth";
+import { requireBeta } from "@/lib/access";
 import { resolveVersion } from "@/lib/tcgGrading/cards";
 import { parsePriceRequest } from "@/lib/tcgGrading/price";
 import { psaPopulation } from "@/lib/tcgGrading/population";
 
 // PSA population for one card version: two CompsAPI requests, cached 30 days.
 export async function POST(request: Request) {
-  if (!isAuthorized(request)) return Response.json({ error: "Sign-in is required." }, { status: 401 });
+  const { error: denied } = await requireBeta();
+  if (denied) return denied;
   const key = process.env.COMPSAPI_KEY?.trim();
   if (!key) return Response.json({ error: "PSA population isn't set up: add COMPSAPI_KEY." }, { status: 503 });
   let payload: unknown;

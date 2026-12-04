@@ -1,38 +1,62 @@
-// A cap on NEW sold-price lookups per day (UTC), shared by everyone using the
-// app, so one evening can't use up the month's data allowance. Lookups served
-// from the 12-hour cache don't count. Set DAILY_LOOKUP_LIMIT to change it.
+// Caps on NEW sold-price lookups per day (UTC), so one evening can't use up the
+// month's data allowance: one cap for the whole site, and one per account so a
+// single person can't use the site's whole day. Lookups served from the 12-hour
+// cache don't count. Set DAILY_LOOKUP_LIMIT / USER_DAILY_LOOKUP_LIMIT to change them.
 
 import { readJson, writeJson } from "./store.ts";
 
 // Each new card uses 2 searches (graded + ungraded), so 30 = about 15 cards.
 export const DEFAULT_DAILY_LIMIT = 30;
+// 10 = about 5 new cards per person per day.
+export const DEFAULT_USER_DAILY_LIMIT = 10;
+
+function limitFrom(value: string | undefined, fallback: number) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
 
 export function dailyLimit(env: Record<string, string | undefined> = process.env) {
-  const value = Number(env.DAILY_LOOKUP_LIMIT);
-  return Number.isInteger(value) && value > 0 ? value : DEFAULT_DAILY_LIMIT;
+  return limitFrom(env.DAILY_LOOKUP_LIMIT, DEFAULT_DAILY_LIMIT);
+}
+
+export function userDailyLimit(env: Record<string, string | undefined> = process.env) {
+  return limitFrom(env.USER_DAILY_LOOKUP_LIMIT, DEFAULT_USER_DAILY_LIMIT);
 }
 
 export class DailyLimitError extends Error {}
 
-function todayKey(now: Date) {
-  return `usage/${now.toISOString().slice(0, 10)}.json`;
+function day(now: Date) {
+  return now.toISOString().slice(0, 10);
 }
+
+const RESET = "Cards looked up in the last 12 hours still work, and the limit resets at midnight UTC.";
 
 /**
  * Reserves `count` lookups for today, or throws DailyLimitError when that
- * would go over the cap. Not atomic across simultaneous requests; at this
- * scale an occasional one-over is acceptable, and the provider's own monthly
- * allowance is the hard stop.
+ * would go over the site's cap or (with userId) this person's cap. Not atomic
+ * across simultaneous requests; at this scale an occasional one-over is
+ * acceptable, and the provider's own monthly allowance is the hard stop.
  */
-export async function claimDailyLookups(count: number, now = new Date(), limit = dailyLimit()): Promise<{ used: number; limit: number }> {
-  const key = todayKey(now);
-  const used = (await readJson<{ count?: number }>(key))?.count ?? 0;
+export async function claimDailyLookups(
+  count: number, now = new Date(), limit = dailyLimit(), userId: string | null = null, userLimit = userDailyLimit(),
+): Promise<{ used: number; limit: number; userUsed: number | null; userLimit: number | null }> {
+  const siteKey = `usage/${day(now)}.json`;
+  const userKey = userId ? `usage/${day(now)}/user-${userId.replace(/[^\w-]/g, "")}.json` : null;
+  const used = (await readJson<{ count?: number }>(siteKey))?.count ?? 0;
+  const userUsed = userKey ? (await readJson<{ count?: number }>(userKey))?.count ?? 0 : 0;
+  if (userKey && userUsed + count > userLimit) {
+    const left = Math.max(0, userLimit - userUsed);
+    throw new DailyLimitError(
+      `Your daily limit of ${userLimit} new searches is ${left ? `nearly used up (${left} left, this needs ${count}; each new card uses 2)` : "used up"}. ${RESET}`,
+    );
+  }
   if (used + count > limit) {
     const left = Math.max(0, limit - used);
     throw new DailyLimitError(
-      `Today's limit of ${limit} new searches is ${left ? `nearly used up (${left} left, this needs ${count}; each new card uses 2)` : "used up"}. Cards looked up in the last 12 hours still work, and the limit resets at midnight UTC.`,
+      `Today's limit of ${limit} new searches is ${left ? `nearly used up (${left} left, this needs ${count}; each new card uses 2)` : "used up"}. ${RESET}`,
     );
   }
-  await writeJson(key, { count: used + count });
-  return { used: used + count, limit };
+  await writeJson(siteKey, { count: used + count });
+  if (userKey) await writeJson(userKey, { count: userUsed + count });
+  return { used: used + count, limit, userUsed: userKey ? userUsed + count : null, userLimit: userKey ? userLimit : null };
 }

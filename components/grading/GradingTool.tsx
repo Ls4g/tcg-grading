@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
+import { UserButton } from "@clerk/nextjs";
 import { useEffect, useMemo, useState } from "react";
 import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type CostInputs, type GradeOdds, type OddsGrade } from "@/lib/tcgGrading/advice";
 import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGrading/cards";
@@ -68,7 +69,7 @@ function toOdds(text: Record<OddsGrade, string>): GradeOdds | null {
   return Object.fromEntries(ODDS_GRADES.map((grade) => [grade, numberOrNull(text[grade]) ?? 0])) as unknown as GradeOdds;
 }
 
-export default function GradingTool() {
+export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) {
   const [marketId, setMarketId] = useState<MarketId>("us");
   const market = MARKETS[marketId];
   const [fx, setFx] = useState<{ rate: number; date: string } | null>(null);
@@ -538,6 +539,10 @@ export default function GradingTool() {
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Grading Check</h1>
           <p className="text-sm text-[var(--muted)]">Real graded sold prices, and whether grading your card pays.</p>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {isAdmin && <a href="/admin" className="text-sm font-bold underline">Admin</a>}
+          <UserButton />
         </div>
       </header>
 

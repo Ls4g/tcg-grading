@@ -8,13 +8,19 @@ Every listing used, and every listing excluded (with its reason and link), is sh
 
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill in:
-   - `APP_USERNAME` / `APP_PASSWORD`: the single shared login (browser sign-in prompt). With these unset, the app refuses every request.
+   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY`: accounts (Clerk). Connecting Clerk through the Vercel Marketplace adds both.
+   - `ADMIN_EMAILS`: comma-separated emails that can open `/admin` to make beta codes (must be verified in Clerk).
    - `COMPSNIPER_API_KEY`: eBay sold-listing searches through CompSniper's own API (preferred).
    - `APIFY_TOKEN` (fallback): the same CompSniper data through its Apify actor, used only when `COMPSNIPER_API_KEY` is not set.
    - `COMPSAPI_KEY` (optional): PSA population for the "Use PSA population" odds (CompsAPI; two requests per card, cached 30 days).
    - `DAILY_LOOKUP_LIMIT` (optional, default 30): new eBay searches allowed per day across the site; each new card uses 2 (graded + ungraded).
+   - `USER_DAILY_LOOKUP_LIMIT` (optional, default 10): the same, per account.
    - `BLOB_READ_WRITE_TOKEN` (optional locally; set automatically on Vercel): persistent cache and sales history.
 3. `npm run dev`
+
+## Accounts and beta codes
+
+Anyone can create an account (Clerk). Lookups open only after the account redeems a one-time beta code, or for an admin email. Admins make codes, see who used them and switch them off at `/admin`; switching a code off locks the account that used it. Codes and members are stored in the JSON store (`beta/`).
 
 ## What it does
 

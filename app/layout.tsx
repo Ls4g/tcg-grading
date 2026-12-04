@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Bricolage_Grotesque, Nunito } from "next/font/google";
 import "./globals.css";
 
@@ -13,8 +14,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
-      <body>{children}</body>
-    </html>
+    <ClerkProvider appearance={{ variables: { colorPrimary: "#5b3fd9", borderRadius: "14px", fontFamily: "var(--font-body)" } }}>
+      <html lang="en" className={`${display.variable} ${body.variable}`}>
+        <body>{children}</body>
+      </html>
+    </ClerkProvider>
   );
 }

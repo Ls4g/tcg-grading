@@ -1,19 +1,23 @@
-import type { NextRequest } from "next/server";
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { isAuthorized, isConfigured } from "@/lib/auth";
 
-// Gate every page and API route behind one shared login (browser sign-in prompt).
-export default function proxy(request: NextRequest) {
-  if (!isConfigured()) {
-    return new NextResponse("Sign-in is not configured: set APP_USERNAME and APP_PASSWORD.", { status: 503 });
-  }
-  if (isAuthorized(request)) return NextResponse.next();
-  return new NextResponse("Sign-in required.", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="TCG Grading", charset="UTF-8"' },
-  });
-}
+// Everything needs an account except the sign-in and sign-up pages.
+// Beta access (a redeemed code) is checked on the page and in each API route.
+const isPublic = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
+const isApi = createRouteMatcher(["/api(.*)"]);
+
+export default clerkMiddleware(async (auth, request) => {
+  if (isPublic(request)) return;
+  const { userId } = await auth();
+  if (userId) return;
+  if (isApi(request)) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  await auth.protect();
+});
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    // Skip Next internals and static files.
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/(api|trpc)(.*)",
+  ],
 };

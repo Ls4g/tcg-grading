@@ -205,7 +205,7 @@ export async function searchGradedSales(source: SoldSource, keyword: string, mar
  * Prices several cards in ONE paid Apify run (cached keywords are skipped and
  * cost nothing). Results come back in the same order as the keywords.
  */
-export async function searchGradedSalesBatch(source: SoldSource, keywords: string[], market: Market = MARKETS.us): Promise<SoldSearchOutcome[]> {
+export async function searchGradedSalesBatch(source: SoldSource, keywords: string[], market: Market = MARKETS.us, userId: string | null = null): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
   if (!unique.length) return [];
   // Each card is two searches (graded + ungraded).
@@ -225,7 +225,7 @@ export async function searchGradedSalesBatch(source: SoldSource, keywords: strin
 
   if (toFetch.length) {
     // Throws before any paid request when today's cap would be exceeded.
-    const today = await claimDailyLookups(toFetch.length);
+    const today = await claimDailyLookups(toFetch.length, new Date(), undefined, userId);
     let fetched: Map<string, SoldRow[]>;
     let quotaNote: string | null = null;
     if (source.kind === "compsniper") {
@@ -244,7 +244,7 @@ export async function searchGradedSalesBatch(source: SoldSource, keywords: strin
       fetched = await runSearch(source.token, toFetch, market);
       quotaNote = `Apify budget left this month: $${budget.remainingUsd.toFixed(2)}`;
     }
-    quotaNote = [`New searches today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
+    quotaNote = [today.userLimit !== null ? `Your new searches today: ${today.userUsed} of ${today.userLimit}` : null, `Site today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
     const fetchedAt = new Date().toISOString();
     for (const keyword of toFetch) {
       const rows = fetched.get(keyword) ?? [];
