@@ -27,7 +27,7 @@ export default function BetaGate({ email }: { email: string | null }) {
   }
 
   return (
-    <AuthShell title="Grading Check" intro="Private beta">
+    <AuthShell title="Slab or Not" intro="Private beta">
       <form onSubmit={submit} className="chunky w-full rounded-3xl bg-[var(--surface)] p-5">
         <h2 className="text-xl font-extrabold">Enter your beta code</h2>
         <p className="mt-1 text-sm text-[var(--muted)]">The app is in a private beta. Enter the code you were given. Each code works on one account.</p>

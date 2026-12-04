@@ -5,7 +5,7 @@ import SiteFooter from "@/components/legal/SiteFooter";
 import { getAccess } from "@/lib/access";
 
 export const metadata: Metadata = {
-  title: "TCG Grading Check",
+  title: "Slab or Not",
   description: "Graded sold prices by company and grade, and whether grading a card pays.",
 };
 

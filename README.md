@@ -1,4 +1,4 @@
-# TCG Grading Check
+# Slab or Not
 
 Look up a Pokémon or One Piece card, pick the exact version (1st Edition, Shadowless, Parallel, Manga, reprints…) and language, and get a plain answer: grade it (and with which company) or sell it raw. Behind the answer: what it actually sold for graded on eBay.com over the last 90 days, per company and grade, and the profit after the ungraded value, selling fees and grading cost.
 

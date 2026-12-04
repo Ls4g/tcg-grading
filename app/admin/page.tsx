@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import BetaAdmin from "@/components/account/BetaAdmin";
 import { getAccess } from "@/lib/access";
 
-export const metadata = { title: "Beta codes · TCG Grading Check" };
+export const metadata = { title: "Beta codes · Slab or Not" };
 
 export default async function AdminPage() {
   const access = await getAccess();
