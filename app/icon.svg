@@ -3,5 +3,5 @@
 <rect x="10" y="6" width="36" height="52" rx="7" fill="#5b3fd9" stroke="#1d1b3a" stroke-width="3"/>
 <rect x="15" y="11" width="26" height="9" rx="2.5" fill="#ffd23f" stroke="#1d1b3a" stroke-width="2.5"/>
 <path d="M19 38l6.5 6.5L38 31" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-<g transform="translate(45 14) rotate(14)"><polygon points="0.00,-13.00 2.94,-9.04 7.64,-10.52 7.69,-5.58 12.36,-4.02 9.50,-0.00 12.36,4.02 7.69,5.58 7.64,10.52 2.94,9.04 0.00,13.00 -2.94,9.04 -7.64,10.52 -7.69,5.58 -12.36,4.02 -9.50,0.00 -12.36,-4.02 -7.69,-5.58 -7.64,-10.52 -2.94,-9.04" fill="#ffd23f" stroke="#1d1b3a" stroke-width="2.5" stroke-linejoin="round"/></g>
+<g transform="translate(45 13) rotate(14) scale(0.8)"><polygon points="0.00,-13.00 2.94,-9.04 7.64,-10.52 7.69,-5.58 12.36,-4.02 9.50,-0.00 12.36,4.02 7.69,5.58 7.64,10.52 2.94,9.04 0.00,13.00 -2.94,9.04 -7.64,10.52 -7.69,5.58 -12.36,4.02 -9.50,0.00 -12.36,-4.02 -7.69,-5.58 -7.64,-10.52 -2.94,-9.04" fill="#ffd23f" stroke="#1d1b3a" stroke-width="2.5" stroke-linejoin="round"/></g>
 </svg>
