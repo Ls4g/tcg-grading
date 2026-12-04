@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
 import { UserButton } from "@clerk/nextjs";
+import BrandMark from "@/components/BrandMark";
 import { useEffect, useMemo, useState } from "react";
 import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type CostInputs, type GradeOdds, type OddsGrade } from "@/lib/tcgGrading/advice";
 import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGrading/cards";
@@ -530,12 +531,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:py-10">
       <header className="mb-6 flex items-center gap-3">
-        <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" className="shrink-0">
-          <rect x="7" y="3" width="26" height="34" rx="4" fill="var(--action)" />
-          <rect x="10" y="6" width="20" height="5" rx="1.5" fill="#fff" opacity="0.9" />
-          <rect x="10" y="14" width="20" height="20" rx="2" fill="#fff" opacity="0.18" />
-          <path d="M14.5 24.5l4 4 7.5-8" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <BrandMark />
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Grading Check</h1>
           <p className="text-sm text-[var(--muted)]">Real graded sold prices, and whether grading your card pays.</p>
