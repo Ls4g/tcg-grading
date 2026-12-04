@@ -477,4 +477,24 @@ assert.deepEqual(popOdds, { 10: 41, 9: 42, 8: 11, 7: 6 });
 assert.equal(Object.values(popOdds).reduce((a, b) => a + b, 0), 100);
 assert.equal(populationOdds({ authentic: { total: 3 } }), null);
 
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass.");
+// Older saved sales fill in thin grades only, back to 180 days, marked older.
+{
+  const { applySaleWindow } = await import("../lib/tcgGrading/listings.ts");
+  const at = (title, date) => judgeListing(zard([]), row(title, 100, { endedAt: date + "T00:00:00Z" }));
+  const out = applySaleWindow([
+    at("Charizard 4/102 PSA 10", "2026-11-20"),
+    at("Charizard 4/102 PSA 10", "2026-07-01"),
+    ...["2026-11-01", "2026-11-02", "2026-11-03"].map((d) => at("Charizard 4/102 PSA 9", d)),
+    at("Charizard 4/102 PSA 9", "2026-07-01"),
+    at("Charizard 4/102 PSA 8", "2026-03-01"),
+  ], "2026-09-05", "2026-06-07", 90);
+  assert.equal(out[0].used, true);
+  assert.equal(out[1].used, true);
+  assert.equal(out[1].older, true);
+  assert.equal(out[5].used, false);
+  assert.match(out[5].reason, /enough recent sales/);
+  assert.equal(out[6].used, false);
+  assert.match(out[6].reason, /older than 180 days/);
+}
+
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass. Older-sale window passes.");

@@ -66,6 +66,8 @@ export type ListingVerdict = {
   imageUrl: string | null;
   /** True when price is the accepted Best Offer (asking price was higher). */
   bestOffer: boolean;
+  /** Older than the 90-day window, counted only because its grade had too few recent sales. */
+  older?: boolean;
   used: boolean;
   reason: string;
 };
@@ -253,6 +255,28 @@ function oppositeRarity(target: CardTarget, title: string): string | null {
  * slabs with a readable company + grade; `raw` keeps only ungraded single
  * near-mint copies, for the card's ungraded value.
  */
+/** How far back saved history may fill in a grade with too few recent sales. */
+export const OLDER_SALES_DAYS = 180;
+const MIN_RECENT_PER_GRADE = 3;
+
+/**
+ * Sales older than recentSince are only counted when their grade has fewer
+ * than 3 recent sales, and only back to olderSince; they are marked older.
+ * Anything else outside the window is kept in history but not counted.
+ */
+export function applySaleWindow(verdicts: ListingVerdict[], recentSince: string, olderSince: string, recentDays: number): ListingVerdict[] {
+  const recent = new Map<string, number>();
+  for (const v of verdicts) {
+    if (v.used && v.grade && v.soldDate && v.soldDate >= recentSince) recent.set(v.grade.label, (recent.get(v.grade.label) ?? 0) + 1);
+  }
+  return verdicts.map((v) => {
+    if (!v.used || !v.soldDate || v.soldDate >= recentSince) return v;
+    if (v.soldDate < olderSince) return { ...v, used: false, reason: `older than ${OLDER_SALES_DAYS} days (kept in history)` };
+    if (v.grade && (recent.get(v.grade.label) ?? 0) < MIN_RECENT_PER_GRADE) return { ...v, older: true };
+    return { ...v, used: false, reason: `older than ${recentDays} days, and this grade has enough recent sales` };
+  });
+}
+
 export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | "raw" = "graded"): ListingVerdict {
   const title = (row.title ?? "").trim();
   const price = toNumber(row.soldPrice);
