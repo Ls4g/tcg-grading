@@ -522,4 +522,29 @@ assert.equal(populationOdds({ authentic: { total: 3 } }), null);
   await claim(2, when, 100, "user_8", 4);
 }
 
-console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass. Beta codes and per-account limits pass. Older-sale window passes.");
+// Free Best Offer re-check: which rows are asked about, and how answers apply.
+{
+  const { rowsToRecheck, applyOfferAnswers, toSoldRow } = await import("../lib/tcgGrading/soldSearch.ts");
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const pending = toSoldRow({ itemId: "111", title: "Charizard 4/102 PSA 9", url: "https://www.ebay.com/itm/111", soldPrice: "200", endedAt: "2026-12-03T00:00:00Z", bestOfferAccepted: true, acceptedOfferPrice: null, acceptedOfferPriceStatus: "pending" });
+  assert.equal(pending.offerStatus, "pending");
+  const old = { ...pending, itemId: "222", endedAt: "2026-11-01T00:00:00Z" };
+  const gone = { ...pending, itemId: "333", offerStatus: "not_available" };
+  const justAsked = { ...pending, itemId: "444", offerCheckedAt: "2026-12-04T11:30:00Z" };
+  const fromUrl = { ...pending, itemId: null, url: "https://www.ebay.com/itm/555?nordt=true" };
+  assert.deepEqual(rowsToRecheck([pending, old, gone, justAsked, fromUrl], now).map((r) => r.itemId ?? "url"), ["111", "url"]);
+  const applied = applyOfferAnswers([pending, fromUrl], [
+    { itemId: "111", acceptedOfferPrice: "150.00", acceptedOfferPriceStatus: "found" },
+    { itemId: "555", acceptedOfferPrice: null, acceptedOfferPriceStatus: "not_available" },
+  ], "2026-12-04T12:00:00Z");
+  assert.equal(applied.found, 1);
+  assert.equal(applied.rows[0].soldPrice, 150);
+  assert.equal(applied.rows[0].askingPrice, "200");
+  assert.equal(applied.rows[0].bestOfferPaid, true);
+  assert.equal(applied.rows[0].isBestOfferAccepted, false);
+  assert.equal(judgeListing(zard([]), applied.rows[0]).used, true);
+  assert.equal(applied.rows[1].offerStatus, "not_available");
+  assert.equal(judgeListing(zard([]), applied.rows[1]).used, false);
+}
+
+console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass. Beta codes and per-account limits pass. Best Offer re-check passes. Older-sale window passes.");

@@ -153,7 +153,72 @@ export function toSoldRow(row: ActorRow): SoldRow {
   if (Number.isFinite(paidNumber) && paidNumber > 0) {
     return { ...base, soldPrice: paidNumber, askingPrice: row.soldPrice ?? null, bestOfferPaid: true };
   }
-  return { ...base, isBestOfferAccepted: true };
+  return { ...base, isBestOfferAccepted: true, offerStatus: row.acceptedOfferPriceStatus ?? null };
+}
+
+export const BEST_OFFER_PRICES_API = "https://api.compsniper.com/v1/best-offer-prices";
+const OFFER_RECHECK_HOURS = 1;
+/** CompSniper keeps looking for a pending price for up to 5 days after the sale. */
+const OFFER_RECHECK_DAYS = 6;
+
+export function itemIdOf(row: SoldRow): string | null {
+  return row.itemId || /\/itm\/(\d+)/.exec(row.url ?? "")?.[1] || null;
+}
+
+/** Best Offer rows still worth asking about: pending (or never asked), recent, not asked in the last hour. */
+export function rowsToRecheck(rows: SoldRow[], now = Date.now()): SoldRow[] {
+  return rows.filter((row) => {
+    if (!row.isBestOfferAccepted || !itemIdOf(row)) return false;
+    if (row.offerStatus === "not_available") return false;
+    if (row.endedAt && now - Date.parse(row.endedAt) > OFFER_RECHECK_DAYS * 86_400_000) return false;
+    if (row.offerCheckedAt && now - Date.parse(row.offerCheckedAt) < OFFER_RECHECK_HOURS * 3_600_000) return false;
+    return true;
+  });
+}
+
+type OfferAnswer = { itemId: string; acceptedOfferPrice?: string | number | null; acceptedOfferPriceStatus?: string | null };
+
+/** Applies the re-check answers: found prices replace the asking price, other statuses are recorded. */
+export function applyOfferAnswers(rows: SoldRow[], answers: OfferAnswer[], checkedAt: string): { rows: SoldRow[]; changed: number; found: number } {
+  const byId = new Map(answers.map((a) => [String(a.itemId), a]));
+  let changed = 0, found = 0;
+  const out = rows.map((row) => {
+    const id = itemIdOf(row);
+    const answer = id ? byId.get(id) : undefined;
+    if (!row.isBestOfferAccepted || !answer) return row;
+    changed += 1;
+    const paid = answer.acceptedOfferPrice === null || answer.acceptedOfferPrice === undefined || answer.acceptedOfferPrice === "" ? NaN : Number(answer.acceptedOfferPrice);
+    if (answer.acceptedOfferPriceStatus === "found" && Number.isFinite(paid) && paid > 0) {
+      found += 1;
+      return { ...row, soldPrice: paid, askingPrice: row.soldPrice ?? null, bestOfferPaid: true, isBestOfferAccepted: false, offerStatus: "found", offerCheckedAt: checkedAt };
+    }
+    return { ...row, offerStatus: answer.acceptedOfferPriceStatus ?? row.offerStatus ?? null, offerCheckedAt: checkedAt };
+  });
+  return { rows: out, changed, found };
+}
+
+/**
+ * Free (doesn't use monthly requests): asks CompSniper again for Best Offer prices still
+ * pending, 100 item ids per call. Only eBay.com sales get accepted prices. Never throws:
+ * a failed re-check just leaves the rows as they were.
+ */
+export async function recheckOffers(key: string, rows: SoldRow[]): Promise<{ rows: SoldRow[]; changed: number; found: number }> {
+  const ids = [...new Set(rowsToRecheck(rows).map(itemIdOf).filter((id): id is string => Boolean(id)))].slice(0, 300);
+  if (!ids.length) return { rows, changed: 0, found: 0 };
+  const answers: OfferAnswer[] = [];
+  try {
+    for (let i = 0; i < ids.length; i += 100) {
+      const url = new URL(BEST_OFFER_PRICES_API);
+      url.searchParams.set("itemIds", ids.slice(i, i + 100).join(","));
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
+      if (!response.ok) break;
+      const data = (await response.json().catch(() => null)) as { items?: OfferAnswer[] } | null;
+      if (Array.isArray(data?.items)) answers.push(...data.items);
+    }
+  } catch {
+    // Keep whatever answers arrived.
+  }
+  return applyOfferAnswers(rows, answers, new Date().toISOString());
 }
 
 export function gradingRunUrl(keywordCount = 1) {
@@ -255,5 +320,23 @@ export async function searchGradedSalesBatch(source: SoldSource, keywords: strin
     }
   }
 
+  if (source.kind === "compsniper" && market.id === "us") {
+    for (const [keyword, outcome] of outcomes) {
+      const checked = await recheckOffers(source.key, outcome.history);
+      if (!checked.changed) continue;
+      const storeKey = storeKeyFor(keyword, market);
+      const key = await keyFor("history", storeKey);
+      const saved = await readJson<History>(key);
+      if (saved) await writeJson(key, { ...saved, rows: applyOfferAnswersFrom(saved.rows, checked.rows) });
+      outcomes.set(keyword, { ...outcome, history: checked.rows });
+    }
+  }
+
   return keywords.map((keyword) => outcomes.get(keyword) as SoldSearchOutcome);
+}
+
+/** Copies re-checked Best Offer rows into the saved history, matched by item id. */
+function applyOfferAnswersFrom(saved: SoldRow[], checked: SoldRow[]): SoldRow[] {
+  const byId = new Map(checked.filter((r) => r.offerCheckedAt).map((r) => [itemIdOf(r), r]));
+  return saved.map((row) => byId.get(itemIdOf(row)) ?? row);
 }
