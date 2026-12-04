@@ -781,7 +781,7 @@ export default function GradingTool() {
             return (
               <div className="chunky rounded-3xl bg-[var(--surface)] p-5 sm:p-6">
                 <p className="text-sm font-extrabold" style={{ color: tone === "good" ? toneColor.good : tone === "bad" ? toneColor.bad : toneColor.thin }}>
-                  {tone === "good" ? "Nice pull! Our call:" : "Our call:"}
+                  Our call:
                 </p>
                 <p className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
                   <span className="font-display">{advice.headline.action}</span>
