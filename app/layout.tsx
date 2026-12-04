@@ -6,7 +6,7 @@ const display = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600", "800"]
 const body = Nunito({ subsets: ["latin"], weight: ["500", "700", "800"], variable: "--font-body", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "TCG Grading Check",
+  title: "Slab or Not",
   description: "Graded sold prices by company and grade, and whether grading a card pays.",
   robots: { index: false, follow: false },
 };

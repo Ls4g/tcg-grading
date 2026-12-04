@@ -532,7 +532,7 @@ export default function GradingTool() {
       <header className="mb-6 flex items-center gap-3">
         <BrandMark />
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Grading Check</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Slab or Not</h1>
           <p className="text-sm text-[var(--muted)]">Real graded sold prices, and whether grading your card pays.</p>
         </div>
       </header>
