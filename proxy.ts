@@ -1,9 +1,9 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
-// Everything needs an account except the sign-in and sign-up pages.
+// Everything needs an account except sign-in, sign-up and the legal pages.
 // Beta access (a redeemed code) is checked on the page and in each API route.
-const isPublic = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
+const isPublic = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/terms", "/privacy"]);
 const isApi = createRouteMatcher(["/api(.*)"]);
 
 export default clerkMiddleware(async (auth, request) => {

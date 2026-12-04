@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import BetaGate from "@/components/account/BetaGate";
 import GradingTool from "@/components/grading/GradingTool";
+import SiteFooter from "@/components/legal/SiteFooter";
 import { getAccess } from "@/lib/access";
 
 export const metadata: Metadata = {
@@ -13,5 +14,10 @@ export const metadata: Metadata = {
 export default async function GradingPage() {
   const access = await getAccess();
   if (!access?.hasBeta) return <BetaGate email={access?.email ?? null} />;
-  return <GradingTool isAdmin={access.isAdmin} />;
+  return (
+    <>
+      <GradingTool isAdmin={access.isAdmin} />
+      <SiteFooter />
+    </>
+  );
 }

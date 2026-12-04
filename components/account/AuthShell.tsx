@@ -1,3 +1,5 @@
+import SiteFooter from "@/components/legal/SiteFooter";
+
 // Page frame for the sign-in, sign-up and beta-code screens.
 export default function AuthShell({ title, intro, children }: { title: string; intro: string; children: React.ReactNode }) {
   return (
@@ -14,6 +16,9 @@ export default function AuthShell({ title, intro, children }: { title: string; i
         </div>
       </div>
       {children}
+      <div className="mt-8 w-full">
+        <SiteFooter />
+      </div>
     </main>
   );
 }
