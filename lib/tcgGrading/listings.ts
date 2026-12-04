@@ -30,6 +30,10 @@ export type SoldRow = {
   /** Set when soldPrice is the accepted Best Offer, not the asking price. */
   bestOfferPaid?: boolean | null;
   askingPrice?: string | number | null;
+  /** CompSniper's status for a Best Offer price it hasn't returned: "pending" may still be found (free re-check). */
+  offerStatus?: string | null;
+  /** When the free Best Offer re-check last asked about this row. */
+  offerCheckedAt?: string | null;
   /** Where the item shipped from, as the marketplace shows it. */
   location?: string | null;
 };
