@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
 import BrandMark from "@/components/BrandMark";
+import Hero from "@/components/grading/Hero";
 import { useEffect, useMemo, useState } from "react";
 import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type CostInputs, type GradeOdds, type OddsGrade } from "@/lib/tcgGrading/advice";
 import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGrading/cards";
@@ -529,13 +530,16 @@ export default function GradingTool() {
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:py-10">
-      <header className="mb-6 flex items-center gap-3">
-        <BrandMark />
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Slab or Not</h1>
-          <p className="text-sm text-[var(--muted)]">Real graded sold prices, and whether grading your card pays.</p>
-        </div>
+      <header className="mb-6 flex items-center gap-2.5">
+        <BrandMark size={38} />
+        {card ? (
+          <h1 className="font-display text-2xl font-extrabold tracking-tight">Slab or Not</h1>
+        ) : (
+          <p className="font-display text-2xl font-extrabold tracking-tight">Slab or Not</p>
+        )}
       </header>
+
+      {!card && <Hero />}
 
       <section className={card$}>
         {step(1, "Find your card", Boolean(card))}
