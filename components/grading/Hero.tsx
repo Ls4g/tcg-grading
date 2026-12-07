@@ -5,14 +5,14 @@ export default function Hero() {
     <section className="mb-5 grid items-center gap-6 sm:grid-cols-[1.25fr_1fr]">
       <div>
         <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-6xl sm:leading-[1.05]">
-          Slab it, or{" "}
-          <span className="mt-1 inline-block whitespace-nowrap rounded-2xl border-2 border-[var(--ink)] bg-[var(--sun)] px-2 text-[var(--sun-fg)] shadow-[4px_4px_0_var(--ink)]">sell it raw?</span>
+          Is your pull worth{" "}
+          <span className="mt-1 inline-block whitespace-nowrap rounded-2xl border-2 border-[var(--ink)] bg-[var(--sun)] px-2 text-[var(--sun-fg)] shadow-[4px_4px_0_var(--ink)]">a slab?</span>
         </h1>
         <p className="mt-3 max-w-md text-sm text-[var(--muted)] sm:mt-4 sm:text-lg">
-          Real sold prices for every PSA, CGC and BGS grade, the odds of getting each one, and a straight answer on whether grading your card pays.
+          No guessing from a photo. We show what your exact card has sold for at every PSA, CGC and BGS grade, your chances of each, and the sums after fees.
         </p>
         <ul className="mt-3 flex flex-wrap gap-1.5 text-xs font-bold sm:mt-4 sm:gap-2 sm:text-sm">
-          {["Real eBay sold prices", "PSA · CGC · BGS", "£ or $", "Pokémon & One Piece"].map((item) => (
+          {["eBay sold prices", "PSA · CGC · BGS", "Prices in £ or $", "Pokémon & One Piece"].map((item) => (
             <li key={item} className="rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] px-2.5 py-0.5 sm:px-3 sm:py-1">{item}</li>
           ))}
         </ul>
