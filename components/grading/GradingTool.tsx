@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
 import { UserButton } from "@clerk/nextjs";
+import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
 import ShareButton from "@/components/grading/ShareButton";
 import Hero from "@/components/grading/Hero";
@@ -540,6 +541,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
           <p className="font-display text-2xl font-extrabold tracking-tight">Slab or Not</p>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-3">
+          <Link href="/how-it-works" className="rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold sm:text-sm">How it works</Link>
           {isAdmin && <a href="/admin" className="text-sm font-bold underline">Admin</a>}
           <UserButton />
         </div>
@@ -820,6 +822,9 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                     )}
                   </div>
                 )}
+                <p className="mt-3 text-xs">
+                  <Link href="/how-it-works" className="font-bold underline">How we work this out</Link>
+                </p>
                 <ShareButton
                   result={{
                     name: sales.card.name,

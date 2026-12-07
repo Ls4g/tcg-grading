@@ -11,6 +11,7 @@ export default function SiteFooter() {
         Not affiliated with PSA, CGC, Beckett, eBay, The Pokémon Company, Nintendo or Bandai.
       </p>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-bold">
+        <Link href="/how-it-works" className="underline">How it works</Link>
         <Link href="/terms" className="underline">Terms</Link>
         <Link href="/privacy" className="underline">Privacy</Link>
         {mail && <a href={mail} className="underline">Report a problem</a>}
