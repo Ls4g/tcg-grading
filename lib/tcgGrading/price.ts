@@ -1,7 +1,7 @@
 // Server-side glue: card version + sold rows -> judged listings and buckets.
 // Shared by the single-card and batch routes so both return the same shape.
 
-import { rawSearchKeyword, resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
+import { historySearchBase, rawSearchKeyword, resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
 import { applySaleWindow, bucketByGrade, dropPriceOutliers, dropRepeatSlabs, judgeListing, OLDER_SALES_DAYS, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
 import { marketFrom, type Market, type MarketId } from "./market.ts";
 import { GRADING_SEARCH_DAYS, type SoldSearchOutcome } from "./soldSearch.ts";
@@ -66,7 +66,7 @@ export async function rawReference(rawMarketUsd: number | null, market: Market, 
 export async function resolveRequest(request: PriceRequest) {
   const resolved = await resolveVersion(request.game, request.versionKey);
   return resolved
-    ? { resolved, keyword: soldSearchKeyword(resolved, request.language), rawKeyword: rawSearchKeyword(resolved, request.language) }
+    ? { resolved, keyword: soldSearchKeyword(resolved, request.language), rawKeyword: rawSearchKeyword(resolved, request.language), older: { base: historySearchBase(resolved, request.language), target: targetFor(resolved, request.language, request.market.currency) } }
     : null;
 }
 

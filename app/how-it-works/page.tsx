@@ -54,7 +54,8 @@ export default function HowItWorksPage() {
             <ul>
               <li>We search eBay sold listings for your exact card (through CompSniper, an eBay sold-data service), on eBay.com in US dollars or eBay.co.uk in pounds.</li>
               <li>Every sale is sorted by grading company and grade: PSA 10, CGC 9.5, BGS 9 and so on. Each grade is kept separate.</li>
-              <li>We use sales from the <strong>last 90 days</strong>. If a grade has fewer than 3 recent sales, we add older sales (up to 180 days) and mark them &ldquo;older sale&rdquo;.</li>
+              <li>We use sales from the <strong>last 90 days</strong>. If a grade has fewer than 3 recent sales, we add older sales from eBay&apos;s sold history (up to 12 months back) and mark them &ldquo;older sale&rdquo;. We don&apos;t go further back: prices from years ago would mislead you.</li>
+              <li>On eBay.co.uk, the sold history comes to us in US dollars. We change it back to pounds at the exchange rate on the day of the sale and mark it &ldquo;converted&rdquo;. It can be about 1% out.</li>
               <li>The price for each grade is the <strong>median</strong>, the middle sale. One silly sale can&apos;t drag it up or down the way an average can.</li>
               <li>Every sale has a link to the original eBay listing, so you can check it.</li>
             </ul>
@@ -65,7 +66,7 @@ export default function HowItWorksPage() {
             <ul>
               <li><strong>Wrong card or version:</strong> the title doesn&apos;t show the card&apos;s number, names a different set, rarity or variant, or is a different language.</li>
               <li><strong>Unclear grade:</strong> no readable company and grade, or more than one company named.</li>
-              <li><strong>Accepted Best Offers:</strong> eBay hides the price actually paid, so we can&apos;t use the listed price. On eBay.com we check back for the real price for a few days, and count the sale once it&apos;s found. eBay.co.uk doesn&apos;t give the real price, so those stay out.</li>
+              <li><strong>Accepted Best Offers:</strong> eBay hides the price actually paid, so we can&apos;t use the listed price. On eBay.com we check back for the real price for a few days, and count the sale once it&apos;s found. Older sales from the sold history already show the price paid. Recent eBay.co.uk Best Offers stay out until they reach the sold history.</li>
               <li><strong>The same slab sold twice:</strong> when the certificate number matches, only the latest sale counts.</li>
               <li><strong>Prices far from the rest:</strong> with 4 or more sales at a grade, anything over 3× or under a third of the middle price is left out. These are usually a different version hidden in the title, damage, or a lot.</li>
               <li>Listings with no link, no sold price, or several card options in one listing.</li>

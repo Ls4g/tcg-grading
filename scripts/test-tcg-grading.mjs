@@ -477,7 +477,7 @@ assert.deepEqual(popOdds, { 10: 41, 9: 42, 8: 11, 7: 6 });
 assert.equal(Object.values(popOdds).reduce((a, b) => a + b, 0), 100);
 assert.equal(populationOdds({ authentic: { total: 3 } }), null);
 
-// Older saved sales fill in thin grades only, back to 180 days, marked older.
+// Older saved sales fill in thin grades only, back to OLDER_SALES_DAYS (365), marked older.
 {
   const { applySaleWindow } = await import("../lib/tcgGrading/listings.ts");
   const at = (title, date) => judgeListing(zard([]), row(title, 100, { endedAt: date + "T00:00:00Z" }));
@@ -494,7 +494,7 @@ assert.equal(populationOdds({ authentic: { total: 3 } }), null);
   assert.equal(out[5].used, false);
   assert.match(out[5].reason, /enough recent sales/);
   assert.equal(out[6].used, false);
-  assert.match(out[6].reason, /older than 180 days/);
+  assert.match(out[6].reason, /older than 365 days/);
 }
 
 // Beta codes: one account per code, switch-off locks it; per-account daily cap.
@@ -548,3 +548,60 @@ assert.equal(populationOdds({ authentic: { total: 3 } }), null);
 }
 
 console.log("Cert dedupe, trend, odds, PSA tiers, typed versions, search terms, live-run regressions, CompSniper rows, outliers, headline, TCGdex mapping, sold-listing sources, UK market, daily cap, ungraded eBay value and PSA population matching all pass. Beta codes and per-account limits pass. Best Offer re-check passes. Older-sale window passes.");
+
+// ---- 12-month sold history (CompSniper /v1/research/sold) ----
+// Rows trimmed from live responses on 10 Dec 2026: "umbreon vmax 215/203 psa"
+// on ebay.com, and "umbreon vmax 215/203 bgs" on ebay.co.uk (returned in USD).
+import { historyToSoldRow, mergeOlder, thinCompanies, historyUrl } from "../lib/tcgGrading/soldSearch.ts";
+{
+  const live = JSON.parse(`{"us": [{"itemId": "117555111008", "title": "2021 POKEMON SWORD & SHIELD EVOLVING SKIES SECRET FULL ART/UMBREON VMAX PSA 9", "itemUrl": "https://www.ebay.com/itm/117555111008", "imageUrl": "https://i.ebayimg.com/00/s/MTYwMFg5NTI=/z/CdgAAeSw9g1qx02~/$_1.JPG?set_id=8800005007", "recordType": "single_unit_listing", "soldUnits": 1, "soldPrice": {"amount": "1999.00", "currency": "USD", "display": "$ 1,999.00"}, "soldDate": "2026-12-10"}, {"itemId": "128211224160", "title": null, "itemUrl": "https://www.ebay.com/itm/128211224160", "imageUrl": null, "recordType": "listing_aggregate", "soldUnits": 9, "soldPrice": null, "soldDate": null}, {"itemId": "377704058256", "title": "Pokemon TCG Umbreon Vmax 215/203 Evolving Skies Alternate Art Secret Rare PSA 10", "itemUrl": "https://www.ebay.com/itm/377704058256", "imageUrl": "https://i.ebayimg.com/00/s/MTYwMFg5NDY=/z/u7MAAeSwfLRrEwfu/$_1.JPG?set_id=8800005007", "recordType": "single_unit_listing", "soldUnits": 1, "soldPrice": {"amount": "3199.99", "currency": "USD", "display": "$ 3,199.99"}, "soldDate": "2026-12-09"}], "uk": [{"itemId": "287407001538", "title": "BGS 9.5 UMBREON VMAX 215/203 | Evolving Skies Alt Art Pokemon Card", "itemUrl": "https://www.ebay.com/itm/287407001538", "imageUrl": "https://i.ebayimg.com/00/s/MTYwMFgxMjAw/z/P38AAeSwmWhqMk3z/$_1.JPG?set_id=8800005007", "recordType": "single_unit_listing", "soldUnits": 1, "soldPrice": {"amount": "3461.86", "currency": "USD", "display": "$ 3,461.86"}, "soldDate": "2026-09-11"}, {"itemId": "407122616630", "title": "Pok\\u00e9mon : Umbreon VMAX Alt Art 215/203 BGS 9.5", "itemUrl": "https://www.ebay.com/itm/407122616630", "imageUrl": "https://i.ebayimg.com/images/g/P~oAAeSw1bNqc14e/s-l1600.png", "recordType": "single_unit_listing", "soldUnits": 1, "soldPrice": {"amount": "2843.61", "currency": "USD", "display": "$ 2,843.61"}, "soldDate": "2026-09-09"}, {"itemId": "206212809396", "title": "BGS 9.5 PSA 10 Umbreon VMAX (Alternate Art Secret) 215/203 Evolving Skies Holo", "itemUrl": "https://www.ebay.com/itm/206212809396", "imageUrl": "https://i.ebayimg.com/00/s/MTU5OVgxMTk5/z/BoQAAeSweSZp4Aon/$_1.JPG?set_id=8800005007", "recordType": "single_unit_listing", "soldUnits": 1, "soldPrice": {"amount": "2703.20", "currency": "USD", "display": "$ 2,703.20"}, "soldDate": "2026-04-21"}]}`);
+  const us = live.us.map((r) => historyToSoldRow(r, MARKETS.us, null));
+  assert.equal(us[0].soldPrice, 1999);
+  assert.equal(us[0].soldCurrency, "USD");
+  assert.equal(us[0].endedAt, "2026-12-10");
+  assert.equal(us[0].fromHistory, true);
+  assert.equal(us.filter((r) => r === null).length, 1, "multi-unit aggregate row has no title and is skipped");
+  const umbreon = { game: "pokemon", name: "Umbreon VMAX", number: "215", printedTotal: 203, variantTags: [], language: "english" };
+  assert.equal(judgeListing(umbreon, us[0]).grade?.label, "PSA 9");
+
+  // UK: converted back to pounds at the sale-date rate, or left out without a rate.
+  const ukNoRate = live.uk.map((r) => historyToSoldRow(r, MARKETS.uk, null));
+  assert.ok(ukNoRate.every((r) => r === null), "no exchange rate -> no UK history rows");
+  const uk = live.uk.map((r) => historyToSoldRow(r, MARKETS.uk, (date) => (date >= "2026-09-01" ? 0.74 : 0.7396)));
+  assert.equal(uk[0].soldCurrency, "GBP");
+  assert.equal(uk[0].convertedFrom, "USD");
+  assert.equal(uk[0].soldPrice, Math.round(3461.86 * 0.74 * 100) / 100);
+  const ukVerdict = judgeListing({ ...umbreon, currency: "GBP" }, uk[0]);
+  assert.equal(ukVerdict.converted, true);
+  assert.equal(ukVerdict.grade?.label, "BGS 9.5");
+
+  // Only companies with a thin key grade get a history search.
+  const recent = (title) => ({ title, endedAt: "2026-12-01", soldPrice: 1, soldCurrency: "USD", url: "u" });
+  const many = [...Array(3)].flatMap(() => [recent("Umbreon VMAX 215/203 PSA 10"), recent("Umbreon VMAX 215/203 PSA 9"), recent("Umbreon VMAX 215/203 BGS 9")]);
+  assert.deepEqual(thinCompanies(many, "2026-09-11", umbreon), ["CGC", "BGS"]);
+  // Sales of another card don't count towards "enough".
+  const wrongCard = [...Array(3)].flatMap(() => [recent("Umbreon VMAX 95/203 PSA 10"), recent("Umbreon VMAX 95/203 PSA 9")]);
+  assert.deepEqual(thinCompanies(wrongCard, "2026-09-11", umbreon), ["PSA", "CGC", "BGS"]);
+
+  // History never overwrites a row we hold, except an unresolved Best Offer (gets the paid price).
+  const held = { itemId: "1", title: "held", soldPrice: 500, soldCurrency: "USD", url: "u1", endedAt: "2026-05-01", isBestOfferAccepted: true };
+  const other = { itemId: "2", title: "keep", soldPrice: 100, soldCurrency: "USD", url: "u2", endedAt: "2026-05-02" };
+  const merged = mergeOlder([held, other], [
+    { itemId: "1", title: "h", soldPrice: 420, soldCurrency: "USD", url: "u1", endedAt: "2026-05-01", fromHistory: true },
+    { itemId: "2", title: "x", soldPrice: 999, soldCurrency: "USD", url: "u2", endedAt: "2026-05-02", fromHistory: true },
+    { itemId: "3", title: "new", soldPrice: 300, soldCurrency: "USD", url: "u3", endedAt: "2026-04-01", fromHistory: true },
+  ]);
+  assert.equal(merged.length, 3);
+  const bo = merged.find((r) => r.itemId === "1");
+  assert.equal(bo.soldPrice, 420);
+  assert.equal(bo.askingPrice, 500);
+  assert.equal(bo.isBestOfferAccepted, false);
+  assert.equal(merged.find((r) => r.itemId === "2").soldPrice, 100);
+
+  const url = new URL(historyUrl("Umbreon VMAX 215/203 BGS", MARKETS.uk, Date.parse("2026-12-10T12:00:00Z")));
+  assert.equal(url.searchParams.get("startDate"), "2025-12-10");
+  assert.equal(url.searchParams.get("endDate"), "2026-12-10");
+  assert.equal(url.searchParams.get("ebaySite"), "ebay.co.uk");
+  assert.equal(url.searchParams.get("limit"), "50");
+}
+console.log("12-month sold history passes.");

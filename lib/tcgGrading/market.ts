@@ -42,3 +42,31 @@ export async function usdToGbp(): Promise<{ rate: number; date: string } | null>
     return null;
   }
 }
+
+/**
+ * USD -> GBP for each day in a range (ECB reference rates via Frankfurter),
+ * as a lookup that uses the last published rate on or before a date. Used to
+ * turn CompSniper's USD history prices for eBay.co.uk back into pounds. Null
+ * when the rates can't be fetched; then UK history rows are left out.
+ */
+export async function usdToGbpByDate(start: string, end: string): Promise<((date: string) => number | null) | null> {
+  try {
+    const response = await fetch(`https://api.frankfurter.dev/v1/${start}..${end}?base=USD&symbols=GBP`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { rates?: Record<string, { GBP?: number }> };
+    const days = Object.entries(data.rates ?? {})
+      .filter((entry): entry is [string, { GBP: number }] => typeof entry[1]?.GBP === "number" && entry[1].GBP > 0)
+      .sort(([a], [b]) => a.localeCompare(b));
+    if (!days.length) return null;
+    return (date: string) => {
+      let rate: number | null = null;
+      for (const [d, value] of days) {
+        if (d > date) break;
+        rate = value.GBP;
+      }
+      return rate;
+    };
+  } catch {
+    return null;
+  }
+}
