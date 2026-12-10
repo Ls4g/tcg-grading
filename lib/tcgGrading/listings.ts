@@ -348,8 +348,11 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
   const hasWord = (word: string) => new RegExp(`\\b${escapeRegExp(word)}`, "i").test(title);
   const otherVersion = (target.otherVersions ?? []).find((v) => v.words.every(hasWord));
   if (otherVersion) return reject(`names another version of this card (${otherVersion.label})`);
-  if (target.identityWords?.length && !target.identityWords.some(hasWord)) {
-    return reject(`doesn't name this version (needs "${target.identityWords.join('" or "')}")`);
+  // All of a version's words (2 of them when it has 3+): "day" alone also
+  // matched "Three Captains Rare Day" and "One Piece Day 24" (live, ST10-006).
+  const identity = target.identityWords ?? [];
+  if (identity.length && identity.filter(hasWord).length < Math.min(identity.length, 2)) {
+    return reject(`doesn't name this version (needs "${identity.join('" and "')}"${identity.length > 2 ? ", at least 2" : ""})`);
   }
 
   if (OTHER_LANGUAGES.test(title)) return reject("different language");
