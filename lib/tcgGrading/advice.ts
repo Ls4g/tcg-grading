@@ -71,7 +71,18 @@ export type Advice = {
   sameGrade: string[];
   crossGrade: string[];
   breakEven: string[];
+  /** The same as breakEven, as data, for the at-a-glance summary. */
+  breakEvenBy: BreakEven[];
   warnings: string[];
+};
+
+export type BreakEven = {
+  company: string;
+  status: "makes-money" | "loses" | "too-few";
+  /** Lowest grade (with 3+ sales) that still makes money, e.g. "PSA 10". */
+  lowest: string | null;
+  profit: number | null;
+  costMissing: boolean;
 };
 
 const money = (value: number) => {
@@ -201,7 +212,7 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
       expected,
       headline: { tone: "thin", action: "Not enough sales to tell", company: null, amount: null, label: "No graded sales found" },
       verdict: "No graded sales of this exact card version were found in the last 90 days, so there is nothing to base a grading decision on.",
-      sameGrade: [], crossGrade: [], breakEven: [],
+      sameGrade: [], crossGrade: [], breakEven: [], breakEvenBy: [],
       warnings: ["Check the excluded listings below — the card may sell under a different version or language."],
     };
   }
@@ -243,6 +254,7 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
 
   // 3. Lowest grade per company where grading still makes money.
   const breakEven: string[] = [];
+  const breakEvenBy: BreakEven[] = [];
   const companies = [...new Set(outcomes.map((o) => o.company))];
   const missingCosts = companies.filter((company) => costs.gradingCost[company] == null);
   for (const company of companies) {
@@ -251,6 +263,13 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
     const costNote = costs.gradingCost[company] == null ? " Grading cost not entered yet." : "";
     let lowest: BucketOutcome | null = null;
     for (const o of solidRows) { if (value(o) > 0) lowest = o; else break; }
+    breakEvenBy.push({
+      company,
+      status: !solidRows.length ? "too-few" : lowest ? "makes-money" : "loses",
+      lowest: lowest?.label ?? null,
+      profit: lowest ? value(lowest) : null,
+      costMissing: costs.gradingCost[company] == null,
+    });
     if (!solidRows.length) {
       breakEven.push(`${company}: too few sales at any one grade to tell.`);
     } else if (!lowest) {
@@ -326,5 +345,5 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
 
   if (costs.gradeOdds && !oddsAreUsable(costs.gradeOdds)) warnings.push("Your grade odds don't add up to 100%, so expected profit isn't shown.");
 
-  return { outcomes, expected, headline, verdict, sameGrade, crossGrade, breakEven, warnings };
+  return { outcomes, expected, headline, verdict, sameGrade, crossGrade, breakEven, breakEvenBy, warnings };
 }

@@ -22,6 +22,10 @@ export type CardVersion = {
   mustMention?: string[];
   /** This version's own artwork, when the source has one (One Piece). */
   image?: string | null;
+  /** Promo versions: a sale must say at least one of these ("dallas", "day"). */
+  identityWords?: string[];
+  /** Other promo versions of the same number; a sale naming one (all its words) is that version. */
+  otherVersions?: Array<{ label: string; words: string[] }>;
 };
 
 export const CUSTOM_VERSION_PREFIX = "custom:";
@@ -316,6 +320,39 @@ function opVersionKey(row: OnePieceRow) {
   return `${row.card_set_id}|${row.endpoint === "promos" ? "promo:" : ""}${row.card_image_id}`;
 }
 
+const IDENTITY_STOP = new Set(["promo", "promos", "pack", "card", "cards", "set", "the", "and", "of", "vol", "version", "edition", "base", "typed", "one", "piece", "english", "japanese", "alternate", "alternative", "art", "parallel", "for", "with"]);
+
+/**
+ * The words that name a promo version, from its label:
+ * "One Piece Day Dallas 2025 (Promo)" -> ["day", "dallas"];
+ * "English Version 1st Anniversary Set (Promo)" -> ["1st", "anniversary"].
+ * Years and bare numbers are left out (sellers add the grading year).
+ */
+export function identityWordsFor(label: string, cardName: string): string[] {
+  const nameWords = new Set(cardName.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  const words = label.toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 3 && !/^\d+$/.test(word) && !IDENTITY_STOP.has(word) && !nameWords.has(word));
+  return [...new Set(words)];
+}
+
+/**
+ * One card number often has several promo prints worth very different
+ * amounts (ST10-006: Ultra Deck ~$2, 1st Anniversary Set ~$960, One Piece
+ * Day Dallas ~$570), and all of them only carry the "promo" tag. Live check,
+ * 10 Dec 2026: the Dallas version counted 1st Anniversary and Ultra Deck
+ * sales. So each promo version must be named in the title, and a title that
+ * names another promo version of the number is left out.
+ */
+function addVersionIdentity(versions: CardVersion[], promoKeys: Set<string>, cardName: string): CardVersion[] {
+  const named = versions.map((v) => ({ key: v.key, label: v.label.replace(/\s*\(Promo\)$/, ""), words: promoKeys.has(v.key) ? identityWordsFor(v.label, cardName) : [] }));
+  return versions.map((version) => {
+    const own = named.find((n) => n.key === version.key)!;
+    const others = named.filter((n) => n.key !== version.key && n.words.length && n.words.join(" ") !== own.words.join(" "))
+      .map((n) => ({ label: n.label, words: n.words }));
+    return { ...version, ...(own.words.length ? { identityWords: own.words } : {}), ...(others.length ? { otherVersions: others } : {}) };
+  });
+}
+
 function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
   const byCard = new Map<string, OnePieceRow[]>();
   const seen = new Set<string>();
@@ -338,7 +375,7 @@ function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
       setName: original.set_name,
       rarity: original.rarity,
       image: original.card_image,
-      versions: list.map((row): CardVersion => ({
+      versions: addVersionIdentity(list.map((row): CardVersion => ({
         key: opVersionKey(row),
         label: opVersionLabel(row),
         // The source uses 0 for "no price", not free.
@@ -347,7 +384,7 @@ function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
         // reprint is a different market from the original-set card.
         variantTags: variantTagsIn("onepiece", `${row.card_name} ${row.set_name}`),
         image: row.card_image ?? null,
-      })),
+      })), new Set(list.filter((row) => row.endpoint === "promos").map(opVersionKey)), opBaseName(original.card_name)),
     };
   });
 }
@@ -400,7 +437,7 @@ export function targetFor(resolved: ResolvedVersion, language: "english" | "japa
   const [number, printedTotal] = card.game === "pokemon" && card.number.includes("/")
     ? [card.number.split("/")[0], Number(card.number.split("/")[1])]
     : [card.number, null];
-  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity };
+  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity, identityWords: version.identityWords ?? [], otherVersions: version.otherVersions ?? [] };
 }
 
 /** One eBay search covering every grader: eBay treats (a,b,c) as OR. */
@@ -432,7 +469,9 @@ export function versionSearchTerms(version: CardVersion, language: "english" | "
     if (spellings) terms.push(orGroup(spellings));
   }
   // Promo / special-set versions carry their identity in the label, not a tag.
-  if (!version.mustMention?.length && /promo|\(.*\)/i.test(version.label)) {
+  if (!version.mustMention?.length && version.identityWords?.length) {
+    terms.push(orGroup(version.identityWords));
+  } else if (!version.mustMention?.length && /promo|\(.*\)/i.test(version.label)) {
     const words = version.label
       .toLowerCase()
       .replace(/\(.*?\)/g, " ")
@@ -467,7 +506,10 @@ export function soldSearchKeyword(resolved: ResolvedVersion, language: "english"
  * it runs one search per grading company.
  */
 export function historySearchBase(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
-  return coreSearch(resolved, language);
+  // Name and number only: the version words are eBay OR groups, which the
+  // history search would read as literal words. Our own rules pick the version.
+  const name = resolved.card.name.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
+  return `${name} ${resolved.card.number}${language === "japanese" ? " japanese" : ""}`;
 }
 
 /** The same card, ungraded: eBay's minus terms drop most slabs before they cost a result. */

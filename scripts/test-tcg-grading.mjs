@@ -605,3 +605,53 @@ import { historyToSoldRow, mergeOlder, thinCompanies, historyUrl } from "../lib/
   assert.equal(url.searchParams.get("limit"), "50");
 }
 console.log("12-month sold history passes.");
+
+// ---- Promo versions that share one number (ST10-006, live 10 Dec 2026) ----
+// The Dallas version counted 1st Anniversary Set and Ultra Deck sales.
+import { identityWordsFor } from "../lib/tcgGrading/cards.ts";
+{
+  assert.deepEqual(identityWordsFor("One Piece Day Dallas 2025 (Promo)", "Monkey.D.Luffy"), ["day", "dallas"]);
+  assert.deepEqual(identityWordsFor("English Version 1st Anniversary Set (Promo)", "Monkey.D.Luffy"), ["1st", "anniversary"]);
+  assert.deepEqual(identityWordsFor("Base (Promo)", "Monkey.D.Luffy"), []);
+  const others = [
+    { label: "Treasure Booster Set", words: ["treasure", "booster"] },
+    { label: "English Version 1st Anniversary Set", words: ["1st", "anniversary"] },
+    { label: "One Piece Day Dallas 2025", words: ["day", "dallas"] },
+  ];
+  const luffy = (identityWords, label) => ({ game: "onepiece", name: "Monkey.D.Luffy", number: "ST10-006", variantTags: identityWords.length ? ["promo"] : [], language: "english",
+    identityWords, otherVersions: others.filter((o) => o.label !== label) });
+  const dallas = luffy(["day", "dallas"], "One Piece Day Dallas 2025");
+  const anniversary = luffy(["1st", "anniversary"], "English Version 1st Anniversary Set");
+  const base = luffy([], "");
+  const t = (title) => row(title, 100);
+  const live = [
+    "2024 One Piece Three Captains Monkey D Luffy Rare 1st Anniversary ST10-006 PSA 9",
+    "MONKEY.D.LUFFY PSA 10 2024 ONE PIECE 1ST PROSPECT ANN SET #ST10-006 PROMO 2115",
+    "2024 One Piece 1st Anniversary Monkey.D.Luffy Promo #ST10-006 BGS 9.5 GEM MINT",
+  ];
+  for (const title of live) assert.equal(judgeListing(dallas, t(title)).used, false, title);
+  for (const title of live) assert.equal(judgeListing(anniversary, t(title)).used, true, title);
+  assert.equal(judgeListing(dallas, t("One Piece Day Dallas 2025 Monkey.D.Luffy ST10-006 Promo PSA 10")).used, true);
+  assert.match(judgeListing(dallas, t("One Piece Monkey.D.Luffy ST10-006 Ultra Deck Three Captains CGC 10")).reason, /doesn't name this version/);
+  assert.match(judgeListing(base, t(live[0])).reason, /another version/);
+  assert.equal(judgeListing(base, t("One Piece Monkey.D.Luffy ST10-006 Ultra Deck Three Captains CGC 10")).used, true);
+}
+
+// PSA population for promo versions: PSA's own set / variety must name the version.
+{
+  // CompsAPI /v1/lookup "luffy ST10-006", 10 Dec 2026 (trimmed).
+  const candidates = [
+    { spec_id: 9946537, subject: "Monkey D. Luffy", set: "One Piece Ultra Deck ST10-the Three Captains", number: "006", variety: null },
+    { spec_id: 11404431, subject: "Monkey D. Luffy", set: "One Piece English Version 1st Anniversary Set", number: "006", variety: null },
+    { spec_id: 10960100, subject: "Monkey D. Luffy", set: "One Piece Simplified Chinese 1st Anniversary Set", number: "006", variety: null },
+    { spec_id: 11625995, subject: "Monkey D. Luffy", set: "One Piece Japanese Promos", number: "006", variety: "One Piece Day" },
+    { spec_id: 11847319, subject: "Monkey D. Luffy", set: "One Piece Promos", number: "006", variety: "Treasure Boosters Set" },
+  ];
+  const card = { game: "onepiece", id: "ST10-006", name: "Monkey.D.Luffy", number: "ST10-006", setName: "Ultra Deck: The Three Captains", rarity: "SR", versions: [] };
+  const v = (identityWords) => ({ key: "k", label: "l", rawMarketUsd: null, variantTags: identityWords ? ["promo"] : [], identityWords });
+  assert.equal(choosePsaCard(candidates, card, v(["1st", "anniversary"]), "english")?.spec_id, 11404431);
+  assert.equal(choosePsaCard(candidates, card, v(["treasure", "booster"]), "english")?.spec_id, 11847319);
+  assert.equal(choosePsaCard(candidates, card, v(["day", "dallas"]), "english"), null, "PSA only lists the Japanese One Piece Day print");
+  assert.equal(choosePsaCard(candidates, card, v(undefined), "english")?.spec_id, 9946537);
+}
+console.log("Promo versions sharing a number pass.");

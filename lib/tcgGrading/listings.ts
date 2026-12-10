@@ -59,6 +59,10 @@ export type CardTarget = {
   currency?: string;
   /** The card's printed rarity code (One Piece: SEC, SR, R...), to catch fakes sold as another rarity. */
   rarity?: string | null;
+  /** Promo version: the title must contain at least one of these words (see cards.ts identityWordsFor). */
+  identityWords?: string[];
+  /** Other promo versions of this number; a title with all of one's words is that version. */
+  otherVersions?: Array<{ label: string; words: string[] }>;
 };
 
 export type Grade = { company: Company; grade: number; label: string };
@@ -341,6 +345,12 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
   if (!mentionsCardNumber(target, title)) return reject(`doesn't show card number ${target.number}`);
   const unmentioned = (target.mustMention ?? []).filter((word) => !lower.includes(word));
   if (unmentioned.length) return reject(`doesn't mention "${unmentioned.join('", "')}"`);
+  const hasWord = (word: string) => new RegExp(`\\b${escapeRegExp(word)}`, "i").test(title);
+  const otherVersion = (target.otherVersions ?? []).find((v) => v.words.every(hasWord));
+  if (otherVersion) return reject(`names another version of this card (${otherVersion.label})`);
+  if (target.identityWords?.length && !target.identityWords.some(hasWord)) {
+    return reject(`doesn't name this version (needs "${target.identityWords.join('" or "')}")`);
+  }
 
   if (OTHER_LANGUAGES.test(title)) return reject("different language");
   const isJapanese = JAPANESE.test(title) && !ENGLISH.test(title);
