@@ -754,7 +754,7 @@ export default function GradingTool() {
               {inBatch ? "In batch ✓" : batch.length >= BATCH_MAX ? `Batch full (${BATCH_MAX})` : "+ Add to batch"}
             </button>
           </div>
-          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales this app has saved (up to 180 days), marked &ldquo;older sale&rdquo;. Each new search uses one paid data request; looking up the same card again within 12 hours is free.</p>
+          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales from eBay&apos;s sold history (up to 12 months), marked &ldquo;older sale&rdquo;. Each new search uses one paid data request; looking up the same card again within 12 hours is free.</p>
         </section>
       )}
 
@@ -1183,6 +1183,7 @@ function ListingList({ items, showReason = false, symbol }: { items: ListingVerd
             <span className="font-semibold tabular-nums">{item.price != null ? money(item.price) : "—"}</span>
             {item.bestOffer ? <span className="text-xs text-[var(--muted)]"> (accepted offer)</span> : ""}
             {item.older ? <span className="ml-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold" style={{ background: "var(--thin-soft)", color: "var(--thin)" }}>older sale</span> : ""}
+            {item.converted ? <span className="ml-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold" style={{ background: "var(--thin-soft)", color: "var(--thin)" }} title="Sold-history price given in US dollars; changed to pounds at the rate on the sale date">converted from $</span> : ""}
             {item.grade ? ` · ${item.grade.label}` : ""}{item.soldDate ? ` · ${item.soldDate}` : ""}{item.cert ? ` · cert ${item.cert}` : ""} ·{" "}
             {item.url ? <a href={item.url} target="_blank" rel="noreferrer" className="underline">{item.title}</a> : item.title}
             {showReason && <span className="block text-xs text-[var(--muted)]">Excluded: {item.reason}</span>}

@@ -461,6 +461,15 @@ export function soldSearchKeyword(resolved: ResolvedVersion, language: "english"
   return `${coreSearch(resolved, language)} (PSA,CGC,BGS)`;
 }
 
+/**
+ * The 12-month sold-history search reads keywords literally (no "(PSA,CGC,BGS)"
+ * OR syntax: live check, it matched 1 title that contained all three words), so
+ * it runs one search per grading company.
+ */
+export function historySearchBase(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
+  return coreSearch(resolved, language);
+}
+
 /** The same card, ungraded: eBay's minus terms drop most slabs before they cost a result. */
 export function rawSearchKeyword(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
   return `${coreSearch(resolved, language)} -PSA -CGC -BGS -SGC -graded -slab`;

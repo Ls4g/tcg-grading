@@ -36,6 +36,10 @@ export type SoldRow = {
   offerCheckedAt?: string | null;
   /** Where the item shipped from, as the marketplace shows it. */
   location?: string | null;
+  /** From CompSniper's 12-month sold history rather than the 90-day search. */
+  fromHistory?: boolean | null;
+  /** The history gives UK prices in USD; set when we converted back at the sale-date rate. */
+  convertedFrom?: string | null;
 };
 
 /** What the listing has to match. Built server-side from the card record. */
@@ -72,6 +76,8 @@ export type ListingVerdict = {
   bestOffer: boolean;
   /** Older than the 90-day window, counted only because its grade had too few recent sales. */
   older?: boolean;
+  /** Price converted back to this market's currency (see SoldRow.convertedFrom), so it is approximate. */
+  converted?: boolean;
   used: boolean;
   reason: string;
 };
@@ -260,7 +266,7 @@ function oppositeRarity(target: CardTarget, title: string): string | null {
  * near-mint copies, for the card's ungraded value.
  */
 /** How far back saved history may fill in a grade with too few recent sales. */
-export const OLDER_SALES_DAYS = 180;
+export const OLDER_SALES_DAYS = 365;
 const MIN_RECENT_PER_GRADE = 3;
 
 /**
@@ -293,6 +299,7 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
     cert: parseCert(title),
     imageUrl: row.imageUrl ?? null,
     bestOffer: Boolean(row.bestOfferPaid),
+    ...(row.convertedFrom ? { converted: true } : {}),
   };
   const reject = (reason: string): ListingVerdict => ({ ...base, used: false, reason });
 

@@ -12,8 +12,8 @@
 import { APIFY_SOLD_ACTOR, APIFY_USD_PER_LISTING, hasSearchReserve, readApifyBudget } from "../apifyBudget.ts";
 import { claimDailyLookups } from "../dailyLimit.ts";
 import { keyFor, readJson, writeJson } from "../store.ts";
-import { MARKETS, storeKeyFor, type Market } from "./market.ts";
-import type { SoldRow } from "./listings.ts";
+import { MARKETS, storeKeyFor, usdToGbpByDate, type Market } from "./market.ts";
+import { judgeListing, type CardTarget, type SoldRow } from "./listings.ts";
 
 export const GRADING_RESULTS = 80;
 /** Ceiling per keyword: every listing at $0.002, plus 10% headroom. */
@@ -24,7 +24,11 @@ export const CACHE_HOURS = 12;
 export const BATCH_MAX_KEYWORDS = 10;
 
 type Snapshot = { rows: SoldRow[]; fetchedAt: string };
-type History = { rows: SoldRow[]; firstSeenAt: string; lastFetchAt: string; fetches: number };
+type History = {
+  rows: SoldRow[]; firstSeenAt: string; lastFetchAt: string; fetches: number;
+  /** When each company's 12-month history search last ran for this keyword. */
+  olderFetchedAt?: Record<string, string>;
+};
 
 export type SoldSearchOutcome = {
   rows: SoldRow[];
@@ -221,6 +225,165 @@ export async function recheckOffers(key: string, rows: SoldRow[]): Promise<{ row
   return applyOfferAnswers(rows, answers, new Date().toISOString());
 }
 
+// ---- 12-month sold history (CompSniper /v1/research/sold) ----
+//
+// Fills grades with too few sales in the last 90 days. Checked live on
+// 10 Dec 2026 (Umbreon VMAX 215/203, Shanks OP01-120):
+//  - one request returns up to 50 sales; it costs one monthly request;
+//  - keywords are literal (no OR syntax), so we search per company;
+//  - rows carry no Best Offer flag, but for the 5 rows where the free Best
+//    Offer check knew the accepted price, the history price was that price;
+//  - "listing_aggregate" rows are multi-unit averages with no title: skipped;
+//  - ebay.co.uk prices come back in USD. Converting at the sale-date rate
+//    gives near-round pound prices (£1,999.42, £1,799.75), today's rate does
+//    not, so we convert at the sale-date rate and mark the price converted.
+
+export const HISTORY_API = "https://api.compsniper.com/v1/research/sold";
+/** How far back the history search looks. Older prices mislead more than they help. */
+export const HISTORY_DAYS = 365;
+/** A company's history search for a card is repeated at most this often. */
+export const HISTORY_REFRESH_DAYS = 30;
+/** Ceiling per API call, under CompSniper's 20 history searches a minute. */
+export const HISTORY_MAX_REQUESTS = 12;
+const HISTORY_COMPANIES = ["PSA", "CGC", "BGS"] as const;
+/** The grades a company is judged thin on (fewer than 3 recent sales). */
+const KEY_GRADES: Record<(typeof HISTORY_COMPANIES)[number], number[]> = { PSA: [10, 9], CGC: [10, 9.5, 9], BGS: [9.5, 9] };
+const RECENT_NEEDED = 3;
+
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+export function historyUrl(keyword: string, market: Market, now = Date.now()) {
+  const url = new URL(HISTORY_API);
+  url.searchParams.set("keyword", keyword);
+  url.searchParams.set("startDate", day(now - HISTORY_DAYS * 86_400_000));
+  url.searchParams.set("endDate", day(now));
+  url.searchParams.set("page", "1");
+  url.searchParams.set("limit", "50");
+  url.searchParams.set("sort", "lastSoldDescending");
+  url.searchParams.set("ebaySite", market.site);
+  return url.toString();
+}
+
+type Money = { amount?: string | number | null; currency?: string | null } | null;
+export type HistoryRow = {
+  itemId?: string | null; title?: string | null; itemUrl?: string | null; imageUrl?: string | null;
+  recordType?: string | null; soldUnits?: number | null; soldPrice?: Money; soldDate?: string | null;
+};
+
+/**
+ * History row -> SoldRow, or null when it can't be evidence (multi-unit
+ * average, no title, no price, no date, no link). rateOn converts USD to the
+ * market's currency for a sale date; null skips the row rather than guess.
+ */
+export function historyToSoldRow(row: HistoryRow, market: Market, rateOn: ((date: string) => number | null) | null): SoldRow | null {
+  if (row.recordType !== "single_unit_listing" || (row.soldUnits ?? 1) !== 1) return null;
+  const title = row.title?.trim();
+  const amount = Number(row.soldPrice?.amount);
+  const currency = (row.soldPrice?.currency ?? "").toUpperCase();
+  const date = row.soldDate?.slice(0, 10);
+  if (!title || !row.itemUrl || !date || !Number.isFinite(amount) || amount <= 0 || !currency) return null;
+  const base: SoldRow = { itemId: row.itemId ?? null, title, url: row.itemUrl, endedAt: date, imageUrl: row.imageUrl ?? null, fromHistory: true };
+  if (currency === market.currency) return { ...base, soldPrice: amount, soldCurrency: currency };
+  if (currency !== "USD" || market.currency !== "GBP" || !rateOn) return null;
+  const rate = rateOn(date);
+  if (!rate) return null;
+  return { ...base, soldPrice: Math.round(amount * rate * 100) / 100, soldCurrency: "GBP", convertedFrom: "USD" };
+}
+
+/**
+ * Companies with a key grade under 3 usable sales since sinceDate, judged by
+ * the same rules as the prices (a rough title count also counted other
+ * versions of the card, and skipped a thin BGS 9 in a live test).
+ */
+export function thinCompanies(rows: SoldRow[], sinceDate: string, target: CardTarget): string[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.endedAt || row.endedAt.slice(0, 10) < sinceDate) continue;
+    const verdict = judgeListing(target, row);
+    if (verdict.used && verdict.grade) counts.set(verdict.grade.label, (counts.get(verdict.grade.label) ?? 0) + 1);
+  }
+  return HISTORY_COMPANIES.filter((company) => KEY_GRADES[company].some((g) => (counts.get(`${company} ${g}`) ?? 0) < RECENT_NEEDED));
+}
+
+/**
+ * Adds history rows without overwriting what we already hold, except a Best
+ * Offer row whose paid price was never found: the history gives the price paid.
+ */
+export function mergeOlder(existing: SoldRow[], older: SoldRow[]): SoldRow[] {
+  const byId = new Map(existing.map((row) => [rowId(row), row]));
+  for (const row of older) {
+    const id = rowId(row);
+    const held = byId.get(id);
+    if (!held) byId.set(id, row);
+    else if (held.isBestOfferAccepted && held.soldCurrency === row.soldCurrency && !row.convertedFrom) {
+      byId.set(id, { ...held, soldPrice: row.soldPrice, isBestOfferAccepted: false, bestOfferPaid: true, askingPrice: held.soldPrice ?? null, fromHistory: true });
+    }
+  }
+  return [...byId.values()].sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""));
+}
+
+async function historySearch(key: string, keyword: string, market: Market): Promise<{ rows: HistoryRow[]; left: string | null }> {
+  const response = await fetch(historyUrl(keyword, market), {
+    headers: { Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(60_000),
+  });
+  const data = (await response.json().catch(() => null)) as { results?: HistoryRow[]; code?: string } | null;
+  if (!response.ok) throw new Error(`history HTTP ${response.status}${data?.code ? ` (${data.code})` : ""}`);
+  if (!Array.isArray(data?.results)) throw new Error("history: unexpected response");
+  return { rows: data.results, left: response.headers.get("x-usage-remaining") };
+}
+
+/**
+ * For each graded keyword, runs the 12-month history search for companies that
+ * are thin and weren't searched in the last 30 days, and saves the rows into
+ * the keyword's history. Never throws: a failure leaves the lookup as it was.
+ */
+export type OlderRequest = { base: string; target: CardTarget };
+
+async function addOlderSales(key: string, older: Record<string, OlderRequest>, outcomes: Map<string, SoldSearchOutcome>, market: Market): Promise<string | null> {
+  const now = Date.now();
+  const since = day(now - GRADING_SEARCH_DAYS * 86_400_000);
+  let budget = HISTORY_MAX_REQUESTS;
+  let left: string | null = null;
+  let rateOn: ((date: string) => number | null) | null | undefined;
+  for (const [keyword, { base, target }] of Object.entries(older)) {
+    const outcome = outcomes.get(keyword);
+    if (!outcome || budget <= 0) continue;
+    const storeKey = storeKeyFor(keyword, market);
+    const historyKey = await keyFor("history", storeKey);
+    const saved = await readJson<History>(historyKey);
+    if (!saved) continue;
+    const due = thinCompanies(saved.rows, since, target).filter((company) => {
+      const last = saved.olderFetchedAt?.[company];
+      return !last || now - Date.parse(last) > HISTORY_REFRESH_DAYS * 86_400_000;
+    });
+    if (!due.length) continue;
+    if (market.currency !== "USD" && rateOn === undefined) {
+      rateOn = await usdToGbpByDate(day(now - HISTORY_DAYS * 86_400_000), day(now));
+    }
+    const found: SoldRow[] = [];
+    const fetchedAt: Record<string, string> = { ...saved.olderFetchedAt };
+    for (const company of due.slice(0, budget)) {
+      budget -= 1;
+      try {
+        const result = await historySearch(key, `${base} ${company}`, market);
+        left = result.left ?? left;
+        for (const row of result.rows) {
+          const sold = historyToSoldRow(row, market, rateOn ?? null);
+          if (sold) found.push(sold);
+        }
+        fetchedAt[company] = new Date(now).toISOString();
+      } catch {
+        budget = 0; // Rate limit or outage: try again on a later lookup.
+        break;
+      }
+    }
+    const rows = mergeOlder(saved.rows, found);
+    await writeJson(historyKey, { ...saved, rows, olderFetchedAt: fetchedAt } satisfies History);
+    outcomes.set(keyword, { ...outcome, history: mergeOlder(outcome.history, found) });
+  }
+  return left;
+}
+
 export function gradingRunUrl(keywordCount = 1) {
   const url = new URL(`https://api.apify.com/v2/acts/${APIFY_SOLD_ACTOR}/run-sync-get-dataset-items`);
   url.searchParams.set("timeout", String(Math.min(180 + 30 * (keywordCount - 1), 290)));
@@ -270,7 +433,14 @@ export async function searchGradedSales(source: SoldSource, keyword: string, mar
  * Prices several cards in ONE paid Apify run (cached keywords are skipped and
  * cost nothing). Results come back in the same order as the keywords.
  */
-export async function searchGradedSalesBatch(source: SoldSource, keywords: string[], market: Market = MARKETS.us): Promise<SoldSearchOutcome[]> {
+/**
+ * older maps a graded keyword to its history search base (see
+ * historySearchBase) and the card it must match; those keywords get the
+ * 12-month history for thin grades.
+ */
+export async function searchGradedSalesBatch(
+  source: SoldSource, keywords: string[], market: Market = MARKETS.us, older: Record<string, OlderRequest> = {},
+): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
   if (!unique.length) return [];
   // Each card is two searches (graded + ungraded).
@@ -329,6 +499,16 @@ export async function searchGradedSalesBatch(source: SoldSource, keywords: strin
       const saved = await readJson<History>(key);
       if (saved) await writeJson(key, { ...saved, rows: applyOfferAnswersFrom(saved.rows, checked.rows) });
       outcomes.set(keyword, { ...outcome, history: checked.rows });
+    }
+  }
+
+  if (source.kind === "compsniper" && Object.keys(older).length) {
+    const left = await addOlderSales(source.key, older, outcomes, market);
+    if (left !== null) {
+      for (const keyword of Object.keys(older)) {
+        const outcome = outcomes.get(keyword);
+        if (outcome) outcomes.set(keyword, { ...outcome, quotaNote: `${outcome.quotaNote ? `${outcome.quotaNote} · ` : ""}12-month history checked (CompSniper requests left: ${left})` });
+      }
     }
   }
 
