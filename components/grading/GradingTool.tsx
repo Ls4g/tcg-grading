@@ -1,7 +1,10 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
+import { UserButton } from "@clerk/nextjs";
+import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
+import ShareButton from "@/components/grading/ShareButton";
 import Hero from "@/components/grading/Hero";
 import { useEffect, useMemo, useState } from "react";
 import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type CostInputs, type GradeOdds, type OddsGrade } from "@/lib/tcgGrading/advice";
@@ -70,7 +73,7 @@ function toOdds(text: Record<OddsGrade, string>): GradeOdds | null {
   return Object.fromEntries(ODDS_GRADES.map((grade) => [grade, numberOrNull(text[grade]) ?? 0])) as unknown as GradeOdds;
 }
 
-export default function GradingTool() {
+export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) {
   const [marketId, setMarketId] = useState<MarketId>("us");
   const market = MARKETS[marketId];
   const [fx, setFx] = useState<{ rate: number; date: string } | null>(null);
@@ -537,6 +540,11 @@ export default function GradingTool() {
         ) : (
           <p className="font-display text-2xl font-extrabold tracking-tight">Slab or Not</p>
         )}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <Link href="/how-it-works" className="rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold sm:text-sm">How it works</Link>
+          {isAdmin && <a href="/admin" className="text-sm font-bold underline">Admin</a>}
+          <UserButton />
+        </div>
       </header>
 
       {!card && <Hero />}
@@ -814,6 +822,20 @@ export default function GradingTool() {
                     )}
                   </div>
                 )}
+                <p className="mt-3 text-xs">
+                  <Link href="/how-it-works" className="font-bold underline">How we work this out</Link>
+                </p>
+                <ShareButton
+                  result={{
+                    name: sales.card.name,
+                    detail: [sales.card.setName, sales.card.number && `#${sales.card.number}`, sales.version.label, sales.language === "japanese" ? "Japanese" : ""].filter(Boolean).join(" · "),
+                    action: advice.headline.action,
+                    amount: advice.headline.amount != null ? signed(advice.headline.amount) : "",
+                    label: advice.headline.amount != null ? advice.headline.label : "",
+                    tone,
+                    image: sales.version.image ?? sales.card.image,
+                  }}
+                />
               </div>
             );
           })()}

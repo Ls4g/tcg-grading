@@ -1,4 +1,4 @@
-import { isAuthorized } from "@/lib/auth";
+import { requireBeta } from "@/lib/access";
 import { DailyLimitError } from "@/lib/dailyLimit";
 import { usdToGbp } from "@/lib/tcgGrading/market";
 import { parsePriceRequest, priceResult, rawReference, resolveRequest, type PriceResult } from "@/lib/tcgGrading/price";
@@ -10,7 +10,8 @@ export const maxDuration = 300;
 export type BatchItemResult = { ok: true; result: PriceResult } | { ok: false; error: string };
 
 export async function POST(request: Request) {
-  if (!isAuthorized(request)) return Response.json({ error: "Sign-in is required." }, { status: 401 });
+  const { access, error: denied } = await requireBeta();
+  if (denied) return denied;
   let payload: { items?: unknown };
   try {
     payload = (await request.json()) as { items?: unknown };
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
     const found = await Promise.all(items.map((item) => resolveRequest(item!)));
     const keywords = found.filter((f): f is NonNullable<typeof f> => f !== null).flatMap((f) => [f.keyword, f.rawKeyword]);
     const older = Object.fromEntries(found.filter((f): f is NonNullable<typeof f> => f !== null).map((f) => [f.keyword, f.older]));
-    const searches = await searchGradedSalesBatch(source, keywords, market, older);
+    const searches = await searchGradedSalesBatch(source, keywords, market, access.userId, older);
     const byKeyword = new Map(keywords.map((keyword, index) => [keyword, searches[index]]));
     const references = await Promise.all(found.map((f, index) =>
       f && items[index]!.language === "english" && market ? rawReference(f.resolved.version.rawMarketUsd, market, usdToGbp) : Promise.resolve(null)));

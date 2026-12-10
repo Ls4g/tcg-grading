@@ -439,7 +439,7 @@ export async function searchGradedSales(source: SoldSource, keyword: string, mar
  * 12-month history for thin grades.
  */
 export async function searchGradedSalesBatch(
-  source: SoldSource, keywords: string[], market: Market = MARKETS.us, older: Record<string, OlderRequest> = {},
+  source: SoldSource, keywords: string[], market: Market = MARKETS.us, userId: string | null = null, older: Record<string, OlderRequest> = {},
 ): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
   if (!unique.length) return [];
@@ -460,7 +460,7 @@ export async function searchGradedSalesBatch(
 
   if (toFetch.length) {
     // Throws before any paid request when today's cap would be exceeded.
-    const today = await claimDailyLookups(toFetch.length);
+    const today = await claimDailyLookups(toFetch.length, new Date(), undefined, userId);
     let fetched: Map<string, SoldRow[]>;
     let quotaNote: string | null = null;
     if (source.kind === "compsniper") {
@@ -479,7 +479,7 @@ export async function searchGradedSalesBatch(
       fetched = await runSearch(source.token, toFetch, market);
       quotaNote = `Apify budget left this month: $${budget.remainingUsd.toFixed(2)}`;
     }
-    quotaNote = [`New searches today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
+    quotaNote = [today.userLimit !== null ? `Your new searches today: ${today.userUsed} of ${today.userLimit}` : null, `Site today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
     const fetchedAt = new Date().toISOString();
     for (const keyword of toFetch) {
       const rows = fetched.get(keyword) ?? [];

@@ -1,9 +1,10 @@
 import type { NextRequest } from "next/server";
-import { isAuthorized } from "@/lib/auth";
+import { requireBeta } from "@/lib/access";
 import { searchCards } from "@/lib/tcgGrading/cards";
 
 export async function GET(request: NextRequest) {
-  if (!isAuthorized(request)) return Response.json({ error: "Sign-in is required." }, { status: 401 });
+  const { error: denied } = await requireBeta();
+  if (denied) return denied;
   const game = request.nextUrl.searchParams.get("game");
   const q = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 80);
   if (game !== "pokemon" && game !== "onepiece") return Response.json({ error: "Choose Pokémon or One Piece." }, { status: 400 });
