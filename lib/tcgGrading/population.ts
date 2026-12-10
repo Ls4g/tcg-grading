@@ -31,7 +31,7 @@ export type PopulationResult = {
 
 const OTHER_LANGUAGE = /\b(?:japanese|chinese|korean|italian|portuguese|spanish|french|german|int'?l|international|indonesian|thai|dutch|polish|russian)\b/i;
 // Special printings PSA lists separately from the normal card (blister packs, theme decks...).
-const NOT_THE_CARD = /\b(?:jumbo|oversize|signature|signed|autograph|error|misprint|stamp(?:ed)?|prerelease|staff|test\s+print|blister|theme\s+deck|deck|tin|collection\s+box|league)\b/i;
+const NOT_THE_CARD = /\b(?:jumbo|oversize|signature|signed|autograph|error|misprint|stamp(?:ed)?|prerelease|staff|test\s+print|pre-release|errata|blister|theme\s+deck|deck|tin|collection\s+box|league)\b/i;
 const PROMO = /\bpromos?\b/i;
 
 function digits(value: string) {
@@ -63,15 +63,25 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
     const subject = (c.subject ?? "").toLowerCase();
     if (!c.number || digits(c.number) !== number) return false;
     if (nameWords.length && !nameWords.every((word) => subject.includes(word))) return false;
-    if (NOT_THE_CARD.test(text)) return false;
+    // One Piece starter cards live in PSA sets named "...Ultra Deck ST10-...", so "deck" only rules out Pokémon theme decks.
+    if (NOT_THE_CARD.test(card.game === "onepiece" ? text.replace(/\b(?:ultra|ultimate|starter)\s+deck\b/gi, " ") : text)) return false;
+    // One Piece promo version: PSA lists it under its own set or variety
+    // ("One Piece English Version 1st Anniversary Set", "Promos · Treasure
+    // Boosters Set"). Every word that names the version must be there.
+    const promoVersion = card.game === "onepiece" && tags.includes("promo");
+    if (promoVersion) {
+      const identity = version.identityWords ?? [];
+      const where = `${c.set ?? ""} ${c.variety ?? ""}`;
+      if (!identity.length || !identity.every((word) => new RegExp(`\\b${word}`, "i").test(where))) return false;
+    }
     // A promo printing is a different card, unless the card itself is from a promo set.
-    if (PROMO.test(text) && !PROMO.test(card.setName)) return false;
+    if (!promoVersion && PROMO.test(text) && !PROMO.test(card.setName)) return false;
     const otherLanguage = OTHER_LANGUAGE.test(text);
     if (language === "english" && otherLanguage) return false;
     if (language === "japanese" && !/\bjapanese\b/i.test(text)) return false;
     // One Piece: the card's own set code must be in PSA's set name ("OP05-Awakening of the New
     // Era"), or a reprint in another set (OP09 for OP05-119) would also match.
-    if (setCode) {
+    if (setCode && !promoVersion) {
       const set = (c.set ?? "").toUpperCase();
       const short = setCode.replace(/^([A-Z]+)0(\d)$/, "$1$2");
       if (!set.includes(`${setCode}-`) && !set.includes(`${short}-`) && !new RegExp(`\\b${setCode}\\b`).test(set)) return false;
@@ -80,7 +90,6 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
     const where = `${c.variety ?? ""} ${c.set ?? ""} ${c.subject ?? ""}`.toLowerCase();
     const has = (pattern: RegExp) => pattern.test(where);
     if (card.game === "onepiece") {
-      if (tags.includes("promo")) return false; // promo prints: no confident PSA mapping
       const isManga = has(/manga/), isAlt = has(/alternate|parallel/), isSp = has(/\bsp\b|special/), isWanted = has(/wanted/), isPrb = has(/premium booster|the best|prb/);
       if (tags.includes("manga") !== isManga) return false;
       if (tags.includes("wanted") !== isWanted) return false;

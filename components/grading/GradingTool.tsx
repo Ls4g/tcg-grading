@@ -966,6 +966,46 @@ export default function GradingTool() {
               </summary>
               <div className="mt-3 space-y-4 text-sm">
                 <p>{advice.verdict}</p>
+                {advice.breakEvenBy.length > 0 && (
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">At a glance</h3>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                      {[...advice.breakEvenBy]
+                        .sort((a, b) => (advice.expected.find((e) => e.company === b.company)?.expectedNet ?? -Infinity) - (advice.expected.find((e) => e.company === a.company)?.expectedNet ?? -Infinity))
+                        .map((b, index) => {
+                          const exp = advice.expected.find((e) => e.company === b.company);
+                          const top = index === 0 && exp != null && exp.expectedNet > 0;
+                          return (
+                            <div key={b.company} className="rounded-2xl border-2 p-3" style={{ borderColor: top ? toneColor.good : "var(--line)", background: top ? toneSoft.good : "transparent" }}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold">{b.company}</span>
+                                {top && <span className="rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: toneColor.good, color: "var(--bg)" }}>Best</span>}
+                              </div>
+                              {exp && (
+                                <p className="mt-1">
+                                  <span className="font-display text-2xl font-extrabold tabular-nums" style={{ color: exp.expectedNet > 0 ? toneColor.good : toneColor.bad }}>{signed(exp.expectedNet)}</span>
+                                  <span className="ml-1 text-xs text-[var(--muted)]">expected</span>
+                                </p>
+                              )}
+                              <p className="mt-2 text-xs text-[var(--muted)]">Lowest grade that makes money</p>
+                              <p className="font-semibold" style={{ color: b.status === "makes-money" ? toneColor.good : b.status === "loses" ? toneColor.bad : "var(--muted)" }}>
+                                {b.status === "makes-money" ? `${b.lowest}${b.profit != null ? ` (${signed(b.profit)})` : ""}` : b.status === "loses" ? "None — every grade loses" : "Too few sales to tell"}
+                              </p>
+                              {b.costMissing && <p className="mt-1 text-xs text-[var(--muted)]">Grading cost not entered</p>}
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+                {advice.warnings.length > 0 && (
+                  <div className="rounded-2xl border-2 px-4 py-3" style={{ background: toneSoft.thin, borderColor: "var(--thin)" }}>
+                    <h3 className="text-xs font-bold uppercase tracking-wide" style={{ color: toneColor.thin }}>Watch out</h3>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-5">
+                      {advice.warnings.map((line) => <li key={line}>{line}</li>)}
+                    </ul>
+                  </div>
+                )}
                 {advice.expected.length > 0 && (
                   <div>
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">How the expected profit is worked out</h3>
@@ -973,7 +1013,7 @@ export default function GradingTool() {
                     <ul className="mt-2 space-y-3">
                       {advice.expected.map((e) => (
                         <li key={e.company}>
-                          <span className="font-semibold">{e.company}: {signed(e.expectedNet)} expected</span>
+                          <span className="font-semibold">{e.company}: <span style={{ color: e.expectedNet > 0 ? toneColor.good : toneColor.bad }}>{signed(e.expectedNet)}</span> expected</span>
                           <ul className="mt-1 space-y-0.5 text-xs">
                             {e.used.map((u) => (
                               <li key={u.grade} className="flex justify-between gap-3">
@@ -993,7 +1033,7 @@ export default function GradingTool() {
                     </ul>
                   </div>
                 )}
-                {[["Same grade, different company", advice.sameGrade], ["Where a lower grade sells for more", advice.crossGrade], ["Lowest grade that makes money", advice.breakEven], ["Watch out", advice.warnings]]
+                {[["Same grade, different company", advice.sameGrade], ["Where a lower grade sells for more", advice.crossGrade]]
                   .filter(([, lines]) => (lines as string[]).length)
                   .map(([title, lines]) => (
                     <div key={title as string}>
