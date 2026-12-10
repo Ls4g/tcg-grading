@@ -40,8 +40,15 @@ function digits(value: string) {
 }
 
 /** The keyword we send to /v1/lookup: set, name and card number. */
-export function psaLookupQuery(card: CardResult): string {
+export function psaLookupQuery(card: CardResult, version?: CardVersion): string {
   const name = card.name.replace(/[()"]/g, " ").replace(/\./g, " ").replace(/\s+/g, " ").trim();
+  // A promo version sits in PSA under its own set ("English Version 1st
+  // Anniversary Set"), which the card's own set name doesn't find (live check,
+  // ST10-006): search by the version's words and the 3-digit number instead.
+  if (version?.identityWords?.length) {
+    const number = /-(\d+)$/.exec(card.number)?.[1] ?? card.number;
+    return `${name} ${version.identityWords.join(" ")} ${number}`.slice(0, 300);
+  }
   return `${card.setName} ${name} ${digits(card.number) ?? card.number}`.slice(0, 300);
 }
 
@@ -148,8 +155,9 @@ async function compsapi<T>(path: string, params: Record<string, string>, key: st
 
 /** Population for one card version, cached for 30 days. Null when no confident PSA match. */
 export async function psaPopulation(key: string, card: CardResult, version: CardVersion, language: "english" | "japanese"): Promise<{ result: PopulationResult | null; cached: boolean; query: string }> {
-  const query = psaLookupQuery(card);
-  const cacheKey = await keyFor("pop", `${version.key}|${language}`);
+  const query = psaLookupQuery(card, version);
+  // "v2": matcher changed 10 Dec 2026 (promos, starter decks); older cached "no match" results are retried.
+  const cacheKey = await keyFor("pop", `v2|${version.key}|${language}`);
   const cached = await readJson<{ result: PopulationResult | null; fetchedAt: string }>(cacheKey);
   if (cached && Date.now() - Date.parse(cached.fetchedAt) < CACHE_DAYS * 86_400_000) return { result: cached.result, cached: true, query };
 

@@ -630,7 +630,12 @@ import { identityWordsFor } from "../lib/tcgGrading/cards.ts";
     "2024 One Piece 1st Anniversary Monkey.D.Luffy Promo #ST10-006 BGS 9.5 GEM MINT",
   ];
   for (const title of live) assert.equal(judgeListing(dallas, t(title)).used, false, title);
-  for (const title of live) assert.equal(judgeListing(anniversary, t(title)).used, true, title);
+  assert.equal(judgeListing(anniversary, t(live[0])).used, true);
+  assert.equal(judgeListing(anniversary, t(live[2])).used, true);
+  assert.equal(judgeListing(anniversary, t(live[1])).used, false, "'1ST ... ANN SET' doesn't say anniversary");
+  // "day" alone isn't enough (both live false matches).
+  assert.equal(judgeListing(dallas, t("2023 One Piece The Three Captains ST10 Monkey D. Luffy Rare Day #ST10-006 PSA 9")).used, false);
+  assert.equal(judgeListing(dallas, t("One Piece Card Game - Monkey.D.Luffy - ST10-006 One Piece Day 24 Promo - BGS 10")).used, false);
   assert.equal(judgeListing(dallas, t("One Piece Day Dallas 2025 Monkey.D.Luffy ST10-006 Promo PSA 10")).used, true);
   assert.match(judgeListing(dallas, t("One Piece Monkey.D.Luffy ST10-006 Ultra Deck Three Captains CGC 10")).reason, /doesn't name this version/);
   assert.match(judgeListing(base, t(live[0])).reason, /another version/);
@@ -639,6 +644,7 @@ import { identityWordsFor } from "../lib/tcgGrading/cards.ts";
 
 // PSA population for promo versions: PSA's own set / variety must name the version.
 {
+  assert.equal(psaLookupQuery({ name: "Monkey.D.Luffy", number: "ST10-006", setName: "Ultra Deck: The Three Captains" }, { identityWords: ["1st", "anniversary"] }), "Monkey D Luffy 1st anniversary 006");
   // CompsAPI /v1/lookup "luffy ST10-006", 10 Dec 2026 (trimmed).
   const candidates = [
     { spec_id: 9946537, subject: "Monkey D. Luffy", set: "One Piece Ultra Deck ST10-the Three Captains", number: "006", variety: null },
