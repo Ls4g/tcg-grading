@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <ClerkProvider appearance={{ variables: { colorPrimary: "#5b3fd9", borderRadius: "14px", fontFamily: "var(--font-body)" } }}>
+    <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up" signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/" appearance={{ variables: { colorPrimary: "#5b3fd9", borderRadius: "14px", fontFamily: "var(--font-body)" } }}>
       <html lang="en" className={`${display.variable} ${body.variable}`}>
         <body>{children}</body>
       </html>

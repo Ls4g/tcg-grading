@@ -11,8 +11,11 @@ export default clerkMiddleware(async (auth, request) => {
   const { userId } = await auth();
   if (userId) return;
   if (isApi(request)) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  // Our own sign-in page, not Clerk's hosted Account Portal (accounts.<domain>):
+  // in production that sent people to accounts.slabornot.app before its
+  // certificate existed. auth.protect() redirects to signInUrl below.
   await auth.protect();
-});
+}, { signInUrl: "/sign-in", signUpUrl: "/sign-up" });
 
 export const config = {
   matcher: [
