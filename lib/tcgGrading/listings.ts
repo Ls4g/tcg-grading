@@ -40,6 +40,17 @@ export type SoldRow = {
   fromHistory?: boolean | null;
   /** The history gives UK prices in USD; set when we converted back at the sale-date rate. */
   convertedFrom?: string | null;
+  /** "alt": a sale from Alt's per-card record (see altSales.ts), not an eBay title we read. */
+  source?: "alt" | null;
+  /** Alt only: where it sold (eBay, Goldin, PWCC...) and how (auction, best_offer, buy_it_now). */
+  venue?: string | null;
+  saleType?: string | null;
+  /** Alt only: the slab as Alt recorded it ("PSA", "10"), or "Raw". */
+  altGrader?: string | null;
+  altGrade?: string | null;
+  /** Alt only: Alt's reason for leaving the sale out of its own value (RELISTED, NOT_PAID...). */
+  altSkipped?: string | null;
+  altAutograph?: boolean | null;
 };
 
 /** What the listing has to match. Built server-side from the card record. */
@@ -82,6 +93,10 @@ export type ListingVerdict = {
   older?: boolean;
   /** Price converted back to this market's currency (see SoldRow.convertedFrom), so it is approximate. */
   converted?: boolean;
+  /** "Alt" when the sale came from Alt's record of this card (grade from Alt, not from a title). */
+  source?: "Alt";
+  /** Alt only: where it sold (eBay, Goldin, PWCC...). */
+  venue?: string;
   used: boolean;
   reason: string;
 };
@@ -157,9 +172,9 @@ const NOT_A_SINGLE_CARD: Array<[RegExp, string]> = [
 const RAW_CONDITION_CODES = /(?:^|[\s([/-])(?:LP|MP|HP|DMG|PL)(?=$|[\s)\]/,.-])/;
 const RAW_NOT_NEAR_MINT = /\b(?:damaged|dmg|heavily\s+played|moderately\s+played|lightly\s+played|played|poor\s+condition|crease[sd]?|bent|water\s+damage|torn|ripped|dented|scratche?d?|whitening|please\s+read|read\s+description|as\s+is)\b/i;
 
-const OTHER_LANGUAGES = /\b(?:chinese|simplified|traditional|chn|korean|kor|german|deutsch|ger|deu|french|fran[cç]ais|fra|italian|italiano|ita|spanish|espa[nñ]ol|spa|esp|portuguese|por|thai|indonesian)\b/i;
-const JAPANESE = /\b(?:japanese|japan|jpn|jp|jap|japon)\b/i;
-const ENGLISH = /\b(?:english|eng|en)\b/i;
+export const OTHER_LANGUAGES = /\b(?:chinese|simplified|traditional|chn|korean|kor|german|deutsch|ger|deu|french|fran[cç]ais|fra|italian|italiano|ita|spanish|espa[nñ]ol|spa|esp|portuguese|por|thai|indonesian)\b/i;
+export const JAPANESE = /\b(?:japanese|japan|jpn|jp|jap|japon)\b/i;
+export const ENGLISH = /\b(?:english|eng|en)\b/i;
 
 // Variant families. A listing carrying a family tag the chosen card doesn't
 // have (or missing one it does) is a different card for pricing purposes.
@@ -218,7 +233,7 @@ export function mentionsCardNumber(target: CardTarget, title: string): boolean {
   return new RegExp(`\\b${escapeRegExp(target.number)}\\b`, "i").test(title);
 }
 
-function nameWords(name: string) {
+export function nameWords(name: string) {
   return name
     .replace(/\(.*?\)/g, " ")
     .replace(/\s+-\s+.*$/, " ")
@@ -291,7 +306,57 @@ export function applySaleWindow(verdicts: ListingVerdict[], recentSince: string,
   });
 }
 
+// Alt skip reasons, in words (Alt leaves these out of its own value too).
+const ALT_SKIPPED: Record<string, string> = {
+  RELISTED: "relisted after the sale (the sale likely fell through)",
+  NOT_PAID: "buyer didn't pay",
+  LISTING_PRICE: "only the listing price is known, not the price paid",
+  PENDING: "sale not confirmed yet",
+};
+
+/**
+ * Alt's grader + grade -> our grade. Alt writes Black Label and Pristine as
+ * 10.5: on Umbreon VMAX 215 (14 Dec 2026) BGS 10.5 had a population of 142
+ * against 770 BGS 10s, and CGC 10.5 sold at a median $3,600 against $2,465
+ * for CGC 10 -- the pattern of Black Label / Pristine, not a plain 10.
+ */
+export function altGradeOf(grader: string | null | undefined, grade: string | null | undefined): Grade | null {
+  const company = COMPANIES.find((c) => c === (grader ?? "").toUpperCase());
+  const value = Number(grade);
+  if (!company || !Number.isFinite(value)) return null;
+  if (value === 10.5 && company === "BGS") return { company, grade: 10, label: "BGS 10 Black Label" };
+  if (value === 10.5 && company === "CGC") return { company, grade: 10, label: "CGC 10 Pristine" };
+  if (value < 1 || value > 10 || (value * 2) % 1 !== 0) return null;
+  return { company, grade: value, label: `${company} ${value}` };
+}
+
+/**
+ * A sale from Alt's record of one card. The version was checked once, when
+ * the Alt card was chosen (altSales.ts), so the title rules don't apply; what
+ * is checked here is the sale itself.
+ */
+function judgeAltRow(target: CardTarget, row: SoldRow, mode: "graded" | "raw"): ListingVerdict {
+  const price = toNumber(row.soldPrice);
+  const grade = altGradeOf(row.altGrader, row.altGrade);
+  const base = {
+    title: (row.title ?? "").trim(), url: row.url ?? null, soldDate: row.endedAt ? row.endedAt.slice(0, 10) : null,
+    price, grade, cert: null, imageUrl: null, bestOffer: Boolean(row.bestOfferPaid), source: "Alt" as const,
+    ...(row.venue ? { venue: row.venue } : {}),
+  };
+  const reject = (reason: string): ListingVerdict => ({ ...base, used: false, reason });
+  if (mode === "raw") return reject("Alt sales are only used for graded prices");
+  if (!row.url) return reject("no link to the original sale");
+  if (price === null) return reject("no sold price");
+  const currency = (target.currency ?? "USD").toUpperCase();
+  if ((row.soldCurrency ?? "").toUpperCase() !== currency) return reject(`priced in ${row.soldCurrency}, not ${currency}`);
+  if (row.altSkipped) return reject(ALT_SKIPPED[row.altSkipped] ?? `Alt left it out (${row.altSkipped.toLowerCase()})`);
+  if (row.altAutograph) return reject("signed copy (separate market)");
+  if (!grade) return reject((row.altGrader ?? "").toLowerCase() === "raw" ? "ungraded copy" : `grade not usable (${row.altGrader ?? "?"} ${row.altGrade ?? ""})`.trim());
+  return { ...base, used: true, reason: "matches (Alt record of this card)" };
+}
+
 export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | "raw" = "graded"): ListingVerdict {
+  if (row.source === "alt") return judgeAltRow(target, row, mode);
   const title = (row.title ?? "").trim();
   const price = toNumber(row.soldPrice);
   const base = {
@@ -315,6 +380,7 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
   const max = toNumber(row.soldPriceMax);
   if (max !== null && max !== price) return reject("multi-variation listing; the sold variation is unclear");
   if (row.isBestOfferAccepted) return reject("best offer accepted; the real price paid is hidden");
+  if (row.altSkipped) return reject(`Alt's record of this sale: ${ALT_SKIPPED[row.altSkipped] ?? row.altSkipped.toLowerCase()}`);
 
   if (mode === "raw") {
     for (const [pattern, reason] of NOT_A_SINGLE_CARD) {
@@ -400,19 +466,37 @@ export function dropRepeatSlabs(verdicts: ListingVerdict[]): ListingVerdict[] {
  */
 export const OUTLIER_FACTOR = 3;
 
+/**
+ * Auction houses that check what they sell (Alt's record names the venue).
+ * Live check, 1st Edition Charizard PSA 10 (14 Dec 2026): 5 auction-house
+ * sales at $990,000-$1,385,274 against 7 eBay "PSA 10" sales at $199-$17,000
+ * (fakes or scams). The plain median landed among the fakes and threw the
+ * real sales out, so with 3+ auction-house sales the window centres on them.
+ */
+export const CHECKED_VENUES = /^(?:alt\b|pwcc|fanatics|goldin|heritage)/i;
+const CHECKED_MIN = 3;
+
 export function dropPriceOutliers(verdicts: ListingVerdict[]): ListingVerdict[] {
   const byGrade = new Map<string, number[]>();
+  const checkedByGrade = new Map<string, number[]>();
   for (const v of verdicts) {
     if (!v.used || !v.grade || v.price === null) continue;
     byGrade.set(v.grade.label, [...(byGrade.get(v.grade.label) ?? []), v.price]);
+    if (v.venue && CHECKED_VENUES.test(v.venue)) checkedByGrade.set(v.grade.label, [...(checkedByGrade.get(v.grade.label) ?? []), v.price]);
   }
-  const medians = new Map([...byGrade].filter(([, prices]) => prices.length >= 4).map(([label, prices]) => [label, median(prices)]));
+  const centres = new Map<string, { mid: number; checked: boolean }>();
+  for (const [label, prices] of byGrade) {
+    const checked = checkedByGrade.get(label) ?? [];
+    if (checked.length >= CHECKED_MIN) centres.set(label, { mid: median(checked), checked: true });
+    else if (prices.length >= 4) centres.set(label, { mid: median(prices), checked: false });
+  }
   return verdicts.map((v) => {
     if (!v.used || !v.grade || v.price === null) return v;
-    const mid = medians.get(v.grade.label);
-    if (mid === undefined) return v;
-    if (v.price > mid * OUTLIER_FACTOR) return { ...v, used: false, reason: `price is over ${OUTLIER_FACTOR}× the other ${v.grade.label} sales; the title may hide a different version` };
-    if (v.price < mid / OUTLIER_FACTOR) return { ...v, used: false, reason: `price is under a third of the other ${v.grade.label} sales; may be damaged, a different version or a mislabelled lot` };
+    const centre = centres.get(v.grade.label);
+    if (centre === undefined) return v;
+    const against = centre.checked ? `this grade's auction-house sales (Alt, PWCC, Goldin, Heritage)` : `the other ${v.grade.label} sales`;
+    if (v.price > centre.mid * OUTLIER_FACTOR) return { ...v, used: false, reason: `price is over ${OUTLIER_FACTOR}× ${against}; the title may hide a different version` };
+    if (v.price < centre.mid / OUTLIER_FACTOR) return { ...v, used: false, reason: `price is under a third of ${against}; may be fake, damaged, a different version or a mislabelled lot` };
     return v;
   });
 }

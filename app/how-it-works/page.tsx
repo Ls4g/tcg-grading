@@ -56,8 +56,9 @@ export default function HowItWorksPage() {
               <li>Every sale is sorted by grading company and grade: PSA 10, CGC 9.5, BGS 9 and so on. Each grade is kept separate.</li>
               <li>We use sales from the <strong>last 90 days</strong>. If a grade has fewer than 3 recent sales, we add older sales from eBay&apos;s sold history (up to 12 months back) and mark them &ldquo;older sale&rdquo;. We don&apos;t go further back: prices from years ago would mislead you.</li>
               <li>On eBay.co.uk, the sold history comes to us in US dollars. We change it back to pounds at the exchange rate on the day of the sale and mark it &ldquo;converted&rdquo;. It can be about 1% out.</li>
+              <li><strong>US prices also use Alt</strong> (alt.xyz), which keeps a record of every sale of a card version: eBay, Goldin, PWCC/Fanatics, Heritage and more, with the grade recorded as data. We only use an Alt card when we can confirm it&apos;s your version, usually because its sales are the same eBay sales our own checks matched. A sale seen on both eBay and Alt is counted once. Alt sales are marked &ldquo;via Alt&rdquo;, and sales Alt flags as relisted, unpaid or listing-price-only are left out.</li>
               <li>The price for each grade is the <strong>median</strong>, the middle sale. One silly sale can&apos;t drag it up or down the way an average can.</li>
-              <li>Every sale has a link to the original eBay listing, so you can check it.</li>
+              <li>Every sale has a link to the original listing, so you can check it.</li>
             </ul>
           </Step>
 

@@ -14,6 +14,8 @@ import { claimDailyLookups } from "../dailyLimit.ts";
 import { keyFor, readJson, writeJson } from "../store.ts";
 import { MARKETS, storeKeyFor, usdToGbpByDate, type Market } from "./market.ts";
 import { judgeListing, type CardTarget, type SoldRow } from "./listings.ts";
+import { altSalesFor, mergeAlt, type AltMatch } from "./altSales.ts";
+import type { ResolvedVersion } from "./cards.ts";
 
 export const GRADING_RESULTS = 80;
 /** Ceiling per keyword: every listing at $0.002, plus 10% headroom. */
@@ -30,6 +32,9 @@ type History = {
   olderFetchedAt?: Record<string, string>;
 };
 
+/** A graded keyword's card version, so its Alt record can be found (US market only). */
+export type AltRequest = { resolved: ResolvedVersion; language: "english" | "japanese"; target: CardTarget };
+
 export type SoldSearchOutcome = {
   rows: SoldRow[];
   /** Every row ever seen for this keyword, most recent fetch merged in. */
@@ -38,6 +43,9 @@ export type SoldSearchOutcome = {
   cached: boolean;
   /** What's left of the data allowance after this fetch, in words; null when cached or unknown. */
   quotaNote: string | null;
+  /** The Alt card whose sales were added, or null; altWhy says why not when Alt was tried. */
+  alt?: AltMatch | null;
+  altWhy?: string | null;
 };
 
 /**
@@ -440,6 +448,7 @@ export async function searchGradedSales(source: SoldSource, keyword: string, mar
  */
 export async function searchGradedSalesBatch(
   source: SoldSource, keywords: string[], market: Market = MARKETS.us, userId: string | null = null, older: Record<string, OlderRequest> = {},
+  alt: Record<string, AltRequest> = {},
 ): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
   if (!unique.length) return [];
@@ -499,6 +508,26 @@ export async function searchGradedSalesBatch(
       const saved = await readJson<History>(key);
       if (saved) await writeJson(key, { ...saved, rows: applyOfferAnswersFrom(saved.rows, checked.rows) });
       outcomes.set(keyword, { ...outcome, history: checked.rows });
+    }
+  }
+
+  // Alt's record of the card: US prices only. Where it matched, the 12-month
+  // eBay history search isn't needed (Alt goes back further, with grades as data).
+  if (source.kind === "compsniper" && market.id === "us" && Object.keys(alt).length) {
+    older = { ...older };
+    for (const [keyword, request] of Object.entries(alt)) {
+      const outcome = outcomes.get(keyword);
+      if (!outcome) continue;
+      const found = await altSalesFor(source.key, request.resolved, request.language, request.target, outcome.history);
+      let next: SoldSearchOutcome = { ...outcome, alt: found.match, altWhy: found.why };
+      // Combined here only: Alt rows live in their own saved files (altSales.ts), so the
+      // saved eBay history stays plain eBay rows that every version of the app can read.
+      if (found.rows.length) next = { ...next, history: mergeAlt(outcome.history, found.rows) };
+      if (found.match) delete older[keyword];
+      if (found.requests.used && found.requests.left !== null) {
+        next = { ...next, quotaNote: `${next.quotaNote ? `${next.quotaNote} · ` : ""}Alt checked (CompSniper requests left: ${found.requests.left})` };
+      }
+      outcomes.set(keyword, next);
     }
   }
 

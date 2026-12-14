@@ -5,6 +5,7 @@ import { historySearchBase, rawSearchKeyword, resolveVersion, soldSearchKeyword,
 import { applySaleWindow, bucketByGrade, dropPriceOutliers, dropRepeatSlabs, judgeListing, OLDER_SALES_DAYS, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
 import { marketFrom, type Market, type MarketId } from "./market.ts";
 import { GRADING_SEARCH_DAYS, type SoldSearchOutcome } from "./soldSearch.ts";
+import type { AltMatch } from "./altSales.ts";
 
 export type Language = "english" | "japanese";
 
@@ -24,6 +25,9 @@ export type PriceResult = {
   historyCount: number;
   /** e.g. "CompSniper requests left this month: 93"; null when served from cache. */
   quotaNote: string | null;
+  /** The Alt card whose sales are included (US only), or null; altWhy says why not, when Alt was tried. */
+  alt: AltMatch | null;
+  altWhy: string | null;
   buckets: GradeBucket[];
   listings: ListingVerdict[];
   /** Ungraded value from near-mint raw sold listings on the same eBay site; null when not searched. */
@@ -66,7 +70,11 @@ export async function rawReference(rawMarketUsd: number | null, market: Market, 
 export async function resolveRequest(request: PriceRequest) {
   const resolved = await resolveVersion(request.game, request.versionKey);
   return resolved
-    ? { resolved, keyword: soldSearchKeyword(resolved, request.language), rawKeyword: rawSearchKeyword(resolved, request.language), older: { base: historySearchBase(resolved, request.language), target: targetFor(resolved, request.language, request.market.currency) } }
+    ? {
+      resolved, keyword: soldSearchKeyword(resolved, request.language), rawKeyword: rawSearchKeyword(resolved, request.language),
+      older: { base: historySearchBase(resolved, request.language), target: targetFor(resolved, request.language, request.market.currency) },
+      alt: { resolved, language: request.language, target: targetFor(resolved, request.language, request.market.currency) },
+    }
     : null;
 }
 
@@ -93,6 +101,8 @@ export function priceResult(
     cached: search.cached,
     historyCount: search.history.length,
     quotaNote: search.quotaNote,
+    alt: search.alt ?? null,
+    altWhy: search.altWhy ?? null,
     buckets,
     listings,
     raw: rawSearch ? rawPart(rawSearch.keyword, rawSearch.reference ?? null, rawSearch.search.history.map((row) => {

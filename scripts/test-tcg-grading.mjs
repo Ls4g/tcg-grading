@@ -661,3 +661,124 @@ import { identityWordsFor } from "../lib/tcgGrading/cards.ts";
   assert.equal(choosePsaCard(candidates, card, v(undefined), "english")?.spec_id, 9946537);
 }
 console.log("Promo versions sharing a number pass.");
+
+// ---- Alt sales (CompSniper /v1/alt) ----
+// Alt search results and sales below are real responses from 14 Dec 2026.
+{
+  const { altCandidates, altSaleToRow, compareWithEbay, confirmed, contradicted, mergeAlt, altSearchKeyword } = await import("../lib/tcgGrading/altSales.ts");
+  const { altGradeOf, judgeListing: judge } = await import("../lib/tcgGrading/listings.ts");
+  const ALT_ST10 = [{"assetId": "76c8c4c1-4cee-48c2-8429-2cdd382fab15", "name": "2024 Promotional Cards English Treasure Booster Monkey D. Luffy #ST10-006", "set": "Promotional Cards", "variety": "English Treasure Booster", "cardNumber": "ST10-006", "printRun": null, "url": "https://alt.xyz/research/76c8c4c1-4cee-48c2-8429-2cdd382fab15"}, {"assetId": "cb946081-13e1-4bb0-8ae6-e3ec0a04da6d", "name": "2022 Promotional Cards - English One Piece Day Monkey D. Luffy #ST10-006", "set": "Promotional Cards - English", "variety": "One Piece Day", "cardNumber": "ST10-006", "printRun": null, "url": "https://alt.xyz/research/cb946081-13e1-4bb0-8ae6-e3ec0a04da6d"}, {"assetId": "80030d94-f66a-466b-996c-d4ae74ce043c", "name": "2023 Gathering of the Three Captains English Monkey D. Luffy #ST10-006", "set": "Gathering of the Three Captains", "variety": "English", "cardNumber": "ST10-006", "printRun": null, "url": "https://alt.xyz/research/80030d94-f66a-466b-996c-d4ae74ce043c"}, {"assetId": "67a98593-8089-46e6-bf61-887725597746", "name": "2024 One Piece Treasure Boosters Set Monkey D. Luffy #ST10-006", "set": "One Piece Treasure Boosters Set", "variety": null, "cardNumber": "ST10-006", "printRun": null, "url": "https://alt.xyz/research/67a98593-8089-46e6-bf61-887725597746"}] ;
+  const ALT_UMBREON = [{"assetId": "76cfa026-b351-425e-98a3-1933fe193b97", "name": "2021 Pokemon Sword and Shield Evolving Skies Italian Umbreon Vmax #215", "set": "Pokemon Sword and Shield Evolving Skies", "variety": "Italian", "cardNumber": "215", "printRun": null, "url": "https://alt.xyz/research/76cfa026-b351-425e-98a3-1933fe193b97"}, {"assetId": "39e799b9-394e-4491-a58b-86b61603439e", "name": "2021 Pokemon Sword and Shield Evolving Skies German Umbreon Vmax #215", "set": "Pokemon Sword and Shield Evolving Skies", "variety": "German", "cardNumber": "215", "printRun": null, "url": "https://alt.xyz/research/39e799b9-394e-4491-a58b-86b61603439e"}, {"assetId": "c5f0a6c5-77f9-40d2-b1e8-00403be94756", "name": "2021 Pokemon Sword and Shield Evolving Skies French Umbreon Vmax #215", "set": "Pokemon Sword and Shield Evolving Skies", "variety": "French", "cardNumber": "215", "printRun": null, "url": "https://alt.xyz/research/c5f0a6c5-77f9-40d2-b1e8-00403be94756"}, {"assetId": "77a55a24-d40c-4a0a-9ddb-c2b57d29b3eb", "name": "2021 Pokemon Sword and Shield Evolving Skies Portuguese Umbreon Vmax #215", "set": "Pokemon Sword and Shield Evolving Skies", "variety": "Portuguese", "cardNumber": "215", "printRun": null, "url": "https://alt.xyz/research/77a55a24-d40c-4a0a-9ddb-c2b57d29b3eb"}, {"assetId": "92513e57-7a3e-4a57-8fe2-b0ca0230bcb3", "name": "2021 Pokemon Sword and Shield Evolving Skies Secret Rare Umbreon Vmax #215", "set": "Pokemon Sword and Shield Evolving Skies", "variety": "Secret Rare", "cardNumber": "215", "printRun": null, "url": "https://alt.xyz/research/92513e57-7a3e-4a57-8fe2-b0ca0230bcb3"}] ;
+  const ALT_CHARIZARD = [{"assetId": "1e1e283f-2c8d-4870-b1ac-10100551cd6c", "name": "2021 Pokemon Sword and Shield Celebrations Classic Collection Base Set Holo Charizard #4", "set": "Pokemon Sword and Shield Celebrations Classic Collection Base Set", "variety": "Holo", "cardNumber": "4", "printRun": null, "url": "https://alt.xyz/research/1e1e283f-2c8d-4870-b1ac-10100551cd6c"}, {"assetId": "3b486ef6-cc86-4f15-89db-0cf9b4bd0c6d", "name": "1999 Pokemon Base Set Shadowless Holo Charizard #4", "set": "Pokemon Base Set", "variety": "Shadowless Holo", "cardNumber": "4", "printRun": null, "url": "https://alt.xyz/research/3b486ef6-cc86-4f15-89db-0cf9b4bd0c6d"}, {"assetId": "d4814b9a-b350-4cd6-88a8-61b0b6ef3a44", "name": "1999 Pokemon Base Set Spanish Holo Charizard #4", "set": "Pokemon Base Set Spanish", "variety": "Holo", "cardNumber": "4", "printRun": null, "url": "https://alt.xyz/research/d4814b9a-b350-4cd6-88a8-61b0b6ef3a44"}, {"assetId": "b96714ef-ee11-4e74-9e8a-591b4380625c", "name": "1999 Pokemon Base Set Italian Holo Charizard #4", "set": "Pokemon Base Set", "variety": "Italian Holo", "cardNumber": "4", "printRun": null, "url": "https://alt.xyz/research/b96714ef-ee11-4e74-9e8a-591b4380625c"}, {"assetId": "e5c5faea-533f-48fe-8013-a918d87a8b52", "name": "1999 Pokemon Base Set 1st Edition Holo Charizard #4", "set": "Pokemon Base Set", "variety": "1st Edition Holo", "cardNumber": "4", "printRun": null, "url": "https://alt.xyz/research/e5c5faea-533f-48fe-8013-a918d87a8b52"}, {"assetId": "1a4b189f-9f4a-4e4f-8a53-1535788f4150", "name": "2021 Pokemon Sword and Shield Celebrations Base Set 25th Anniversary Classic Collection Charizard #4", "set": "Pokemon Sword and Shield Celebrations Base Set", "variety": "25th Anniversary Classic Collection", "cardNumber": "4", "printRun": null, "url": "https://alt.xyz/research/1a4b189f-9f4a-4e4f-8a53-1535788f4150"}] ;
+  const ALT_SHANKS = [{"assetId": "828ed9a2-ae6f-4e75-8b8e-a750ed17cc36", "name": "2022 One Piece Romance Dawn Japanese Manga Alternate Art Shanks #OP01-120", "set": "One Piece Romance Dawn Japanese", "variety": "Manga Alternate Art", "cardNumber": "OP01-120", "printRun": null, "url": "https://alt.xyz/research/828ed9a2-ae6f-4e75-8b8e-a750ed17cc36"}, {"assetId": "cca55ed9-f3b5-4d34-a0a2-04afd30b8063", "name": "2023 One Piece Japanese Official Event Prize Asia Shanks #OP01-120 /1065", "set": "One Piece Japanese", "variety": "Official Event Prize Asia", "cardNumber": "OP01-120", "printRun": "1065", "url": "https://alt.xyz/research/cca55ed9-f3b5-4d34-a0a2-04afd30b8063"}, {"assetId": "8c1a2cd8-b6c9-4493-b8bc-3100e5c2731f", "name": "2024 One Piece the Best Premium Booster Manga Art Shanks #OP01-120", "set": "One Piece the Best Premium Booster", "variety": "Manga Art", "cardNumber": "OP01-120", "printRun": null, "url": "https://alt.xyz/research/8c1a2cd8-b6c9-4493-b8bc-3100e5c2731f"}, {"assetId": "9aa974fd-4e1d-4f23-999f-6313757954d0", "name": "2024 Premium Booster:The Best English Shanks #OP01-120", "set": "Premium Booster:The Best", "variety": "English", "cardNumber": "OP01-120", "printRun": null, "url": "https://alt.xyz/research/9aa974fd-4e1d-4f23-999f-6313757954d0"}, {"assetId": "dc0acd56-de84-4d65-90a9-1d2ebc1b285c", "name": "2022 One Piece Japanese Romance Dawn Alternate Art Parallel Shanks #OP01-120", "set": "One Piece Japanese Romance Dawn", "variety": "Alternate Art Parallel", "cardNumber": "OP01-120", "printRun": null, "url": "https://alt.xyz/research/dc0acd56-de84-4d65-90a9-1d2ebc1b285c"}, {"assetId": "e9be56b1-9686-4b99-bae8-228283de87d8", "name": "2022 One Piece Romance Dawn Japanese Shanks Sec #OP01-120", "set": "One Piece Romance Dawn Japanese", "variety": null, "cardNumber": "OP01-120", "printRun": null, "url": "https://alt.xyz/research/e9be56b1-9686-4b99-bae8-228283de87d8"}] ;
+  const ALT_ST10_SALES = [{"id": "ca1fd840-1a67-4a62-b945-a2e76d275ed1", "soldDate": "2026-12-06", "price": 875, "venue": "eBay", "saleType": "best_offer", "grader": "PSA", "grade": "10", "autographGrade": null, "url": "https://www.ebay.com/itm/137990971633", "countedByAlt": true, "skippedReason": null}, {"id": "bb923729-b8e1-4017-aac6-2b2492727dc3", "soldDate": "2026-12-03", "price": 307, "venue": "eBay", "saleType": "auction", "grader": "PSA", "grade": "9", "autographGrade": null, "url": "https://www.ebay.com/itm/920188522535", "countedByAlt": false, "skippedReason": "RELISTED"}, {"id": "fb85b0ba-fea0-4f75-a6dc-52a15aab1007", "soldDate": "2026-12-12", "price": 360, "venue": "eBay", "saleType": "auction", "grader": "Raw", "grade": null, "autographGrade": null, "url": "https://www.ebay.com/itm/820439795163", "countedByAlt": true, "skippedReason": null}, {"id": "ac721fce-5906-4fc9-87dc-f17253b4eaba", "soldDate": "2026-12-03", "price": 2400, "venue": "Alt", "saleType": "auction", "grader": "BGS", "grade": "10", "autographGrade": null, "url": "https://alt.xyz/item/f8109992-715b-4f54-a4aa-26d2afac2c71", "countedByAlt": true, "skippedReason": null}, {"id": "9c82c8fa-9220-4d61-a081-3585e1894770", "soldDate": "2026-12-09", "price": 1200, "venue": "eBay", "saleType": "auction", "grader": "BGS", "grade": "10", "autographGrade": null, "url": "https://www.ebay.com/itm/377697099811", "countedByAlt": true, "skippedReason": null}] ;
+
+  const st10Words = {
+    dallas: { label: "One Piece Day Dallas 2025", words: ["day", "dallas"] },
+    treasure: { label: "Treasure Booster Set", words: ["treasure", "booster"] },
+    first: { label: "English Version 1st Anniversary Set", words: ["1st", "anniversary"] },
+    third: { label: "3rd Anniversary Treasure Campaign Pack", words: ["3rd", "anniversary", "treasure", "campaign"] },
+  };
+  const st10Card = { game: "onepiece", id: "ST10-006", name: "Monkey.D.Luffy", number: "ST10-006", setName: "Ultra Deck: The Three Captains", rarity: "SR", image: null, versions: [] };
+  const dallas = { card: st10Card, version: { key: "ST10-006|promo:ST10-006", label: "One Piece Day Dallas 2025 (Promo)", rawMarketUsd: null, variantTags: ["promo"], identityWords: ["day", "dallas"], otherVersions: [st10Words.treasure, st10Words.first, st10Words.third] } };
+  const st10Base = { card: st10Card, version: { key: "ST10-006|ST10-006", label: "Base", rawMarketUsd: null, variantTags: [], otherVersions: Object.values(st10Words) } };
+  const ok = (list) => list.filter((c) => !c.why).map((c) => `${c.card.name}${c.named ? " [named]" : ""}`);
+
+  assert.equal(altSearchKeyword(dallas, "english"), "Monkey D Luffy ST10-006");
+  // Dallas: Alt's card doesn't say "Dallas", so it's never taken on its name -- only if the sales confirm it.
+  assert.deepEqual(ok(altCandidates(ALT_ST10, dallas, "english")), [
+    "2022 Promotional Cards - English One Piece Day Monkey D. Luffy #ST10-006",
+    "2023 Gathering of the Three Captains English Monkey D. Luffy #ST10-006",
+  ]);
+  // The deck card: promos and Treasure Booster prints are other versions.
+  assert.deepEqual(ok(altCandidates(ALT_ST10, st10Base, "english")), ["2023 Gathering of the Three Captains English Monkey D. Luffy #ST10-006 [named]"]);
+
+  const umbreon = { card: { game: "pokemon", id: "swsh7-215", name: "Umbreon VMAX", number: "215/203", setName: "Evolving Skies", rarity: "Secret Rare", image: null, versions: [] }, version: { key: "swsh7-215|holofoil", label: "Holo", rawMarketUsd: null, variantTags: [] } };
+  assert.equal(altSearchKeyword(umbreon, "english"), "Umbreon VMAX 215 Evolving Skies");
+  assert.deepEqual(ok(altCandidates(ALT_UMBREON, umbreon, "english")), ["2021 Pokemon Sword and Shield Evolving Skies Secret Rare Umbreon Vmax #215 [named]"]);
+
+  const charizardCard = { game: "pokemon", id: "base1-4", name: "Charizard", number: "4/102", setName: "Base Set", rarity: "Rare", image: null, versions: [] };
+  const first = { card: charizardCard, version: { key: "base1-4|1stEdition", label: "1st Edition", rawMarketUsd: null, variantTags: ["1st-edition"] } };
+  const unlimited = { card: charizardCard, version: { key: "base1-4|holofoil", label: "Unlimited Holo", rawMarketUsd: null, variantTags: [] } };
+  assert.deepEqual(ok(altCandidates(ALT_CHARIZARD, first, "english")), ["1999 Pokemon Base Set 1st Edition Holo Charizard #4 [named]"]);
+  // Celebrations reprint, Shadowless, 1st Edition and foreign copies are all other versions; Alt's search didn't return the plain one.
+  assert.deepEqual(ok(altCandidates(ALT_CHARIZARD, unlimited, "english")), []);
+
+  const shanksCard = { game: "onepiece", id: "OP01-120", name: "Shanks", number: "OP01-120", setName: "Romance Dawn", rarity: "SEC", image: null, versions: [] };
+  const manga = { card: shanksCard, version: { key: "OP01-120|OP01-120_p2", label: "Parallel · Manga · Alternate Art", rawMarketUsd: null, variantTags: ["manga"] } };
+  assert.deepEqual(ok(altCandidates(ALT_SHANKS, manga, "english")), [], "Japanese and Premium Booster manga cards are not the English Romance Dawn manga");
+  assert.deepEqual(ok(altCandidates(ALT_SHANKS, manga, "japanese")), ["2022 One Piece Romance Dawn Japanese Manga Alternate Art Shanks #OP01-120 [named]"]);
+
+  // Grades as Alt records them.
+  assert.equal(altGradeOf("PSA", "10")?.label, "PSA 10");
+  assert.equal(altGradeOf("BGS", "10.5")?.label, "BGS 10 Black Label");
+  assert.equal(altGradeOf("CGC", "10.5")?.label, "CGC 10 Pristine");
+  assert.equal(altGradeOf("BGS", "9.5")?.label, "BGS 9.5");
+  assert.equal(altGradeOf("Raw", null), null);
+  assert.equal(altGradeOf("PSA", "0"), null);
+
+  const altCard = ALT_ST10[1];
+  const target = { game: "onepiece", name: "Monkey.D.Luffy", number: "ST10-006", variantTags: ["promo"], language: "english", currency: "USD", identityWords: ["day", "dallas"] };
+  const [bestOffer, relisted, raw, onAlt, bgs] = ALT_ST10_SALES.map((sale) => altSaleToRow(sale, altCard));
+  assert.equal(bestOffer.itemId, "137990971633", "an eBay sale keeps its item number, so it merges with our copy");
+  assert.equal(onAlt.itemId.startsWith("alt:"), true);
+  const v = judge(target, bestOffer);
+  assert.equal(v.used, true);
+  assert.equal(v.grade.label, "PSA 10");
+  assert.equal(v.bestOffer, true);
+  assert.equal(v.source, "Alt");
+  assert.match(judge(target, relisted).reason, /relisted/);
+  assert.equal(judge(target, raw).used, false);
+  assert.equal(judge(target, onAlt).used, true);
+  assert.equal(judge(target, bgs).grade.company, "BGS");
+  assert.equal(judge({ ...target, currency: "GBP" }, bestOffer).used, false, "never mixed into pound prices");
+  assert.equal(judge(target, bestOffer, "raw").used, false, "Alt is for graded prices only");
+
+  // Merge: our eBay row wins, except a Best Offer whose price was hidden.
+  const ebayHidden = { itemId: "137990971633", title: "Monkey D. Luffy One Piece Day Dallas 2025 ST10-006 PSA 10", url: "https://www.ebay.com/itm/137990971633", endedAt: "2026-12-06", soldPrice: 1100, soldCurrency: "USD", isBestOfferAccepted: true };
+  const merged = mergeAlt([ebayHidden], [bestOffer, onAlt]);
+  assert.equal(merged.length, 2);
+  const fixed = merged.find((r) => r.itemId === "137990971633");
+  assert.equal(fixed.soldPrice, 875);
+  assert.equal(fixed.askingPrice, 1100);
+  assert.equal(fixed.source, undefined, "keeps our title and checks");
+  assert.equal(judge(target, fixed).used, true);
+  const ebayKnown = { ...ebayHidden, isBestOfferAccepted: false, soldPrice: 900 };
+  assert.equal(mergeAlt([ebayKnown], [bestOffer])[0].soldPrice, 900, "a price we already know is not replaced");
+
+  // Confirming a card by shared eBay sales.
+  const ours = (id, title) => ({ itemId: id, title, url: `https://www.ebay.com/itm/${id}`, endedAt: "2026-12-01", soldPrice: 1000, soldCurrency: "USD" });
+  const sales = ["1", "2", "3", "4"].map((id) => ({ id, url: `https://www.ebay.com/itm/${id}`, soldDate: "2026-12-01", price: 1000, grader: "PSA", grade: "10" }));
+  const dallasTitle = "Monkey D. Luffy One Piece Day Dallas 2025 ST10-006 PSA 10";
+  const tally = compareWithEbay(sales, [ours("1", dallasTitle), ours("2", dallasTitle), ours("3", dallasTitle), ours("4", "Monkey D Luffy ST10-006 1st Anniversary PSA 10")], target);
+  assert.deepEqual(tally, { agree: 3, disagree: 1 });
+  assert.equal(confirmed(tally), false, "3 of 4 is under 80%");
+  assert.equal(contradicted(tally), true);
+  assert.equal(confirmed({ agree: 33, disagree: 1 }), true, "the live Dallas check");
+  assert.equal(contradicted({ agree: 1, disagree: 0 }), false, "too few shared sales says nothing");
+
+  // Alt's flag on the same eBay sale carries over to our copy (live: 1st Edition Charizard PSA 10, 14 Dec 2026).
+  const zardTarget = { game: "pokemon", name: "Charizard", number: "4", printedTotal: 102, variantTags: ["1st-edition"], language: "english", currency: "USD" };
+  const zardAlt = { assetId: "x", name: "1999 Pokemon Base Set 1st Edition Holo Charizard #4", url: null };
+  const unpaidEbay = { itemId: "820363767469", title: "1999 Pokemon Base Set Charizard 1st Edition Holo 4/102 PSA 10 Cert 27539908", url: "https://www.ebay.com/itm/820363767469", endedAt: "2026-11-16", soldPrice: 12000, soldCurrency: "USD" };
+  assert.equal(judge(zardTarget, unpaidEbay).used, true, "the title alone passes");
+  const unpaidAlt = altSaleToRow({ id: "a", soldDate: "2026-11-16", price: 12000, venue: "eBay", saleType: "best_offer", grader: "PSA", grade: "10", url: "https://www.ebay.com/itm/820363767469", skippedReason: "NOT_PAID" }, zardAlt);
+  const flagged = mergeAlt([unpaidEbay], [unpaidAlt]);
+  assert.equal(flagged.length, 1);
+  assert.match(judge(zardTarget, flagged[0]).reason, /didn't pay/);
+  const listingOnly = altSaleToRow({ id: "b", soldDate: "2026-11-16", price: 12000, venue: "eBay", saleType: "best_offer", grader: "PSA", grade: "10", url: "https://www.ebay.com/itm/820363767469", skippedReason: "LISTING_PRICE" }, zardAlt);
+  assert.equal(judge(zardTarget, mergeAlt([{ ...unpaidEbay, bestOfferPaid: true }], [listingOnly])[0]).used, true, "a Best Offer price we found beats Alt's 'listing price only'");
+
+  // Fakes outnumbering real sales: centre on auction-house sales.
+  const { dropPriceOutliers, bucketByGrade: buckets } = await import("../lib/tcgGrading/listings.ts");
+  const sale = (price, venue) => ({ title: "x", url: "u", soldDate: "2026-11-01", price, grade: { company: "PSA", grade: 10, label: "PSA 10" }, cert: null, imageUrl: null, bestOffer: false, used: true, reason: "matches", ...(venue ? { source: "Alt", venue } : {}) });
+  const zard = [sale(1385274, "Alt"), sale(1380000, "PWCC Premier Auctions"), sale(1098000, "Alt"), sale(990000, "PWCC Premier Auctions"), sale(990000, "Alt"),
+    sale(17000, "eBay"), sale(4950, "eBay"), sale(2500), sale(1000), sale(1000), sale(750.2), sale(199)];
+  const kept = dropPriceOutliers(zard).filter((v) => v.used).map((v) => v.price);
+  assert.deepEqual(kept, [1385274, 1380000, 1098000, 990000, 990000]);
+  assert.equal(buckets(dropPriceOutliers(zard))[0].median, 1098000);
+  assert.match(dropPriceOutliers(zard)[5].reason, /auction-house/);
+  // Without 3 auction-house sales, the old rule (median of all) is unchanged.
+  assert.deepEqual(dropPriceOutliers([sale(100), sale(110), sale(120), sale(900, "Goldin Auctions")]).filter((v) => v.used).map((v) => v.price), [100, 110, 120]);
+}
+console.log("Alt sales pass.");
