@@ -1261,6 +1261,7 @@ function ListingList({ items, showReason = false, symbol }: { items: ListingVerd
             {item.source === "Alt" ? <span className="ml-1 rounded-full px-1.5 py-0.5 text-[11px] font-bold" style={{ background: "var(--good-soft)", color: "var(--good)" }} title="From Alt's record of this card: the grade comes from Alt, not from the listing title">via Alt</span> : ""}
             {item.grade ? ` · ${item.grade.label}` : ""}{item.soldDate ? ` · ${item.soldDate}` : ""}{item.cert ? ` · cert ${item.cert}` : ""} ·{" "}
             {item.url ? <a href={item.url} target="_blank" rel="noreferrer" className="underline">{item.title}</a> : item.title}
+            {item.altCardUrl ? <> · <a href={item.altCardUrl} target="_blank" rel="noreferrer" className="underline">Alt record</a></> : ""}
             {showReason && <span className="block text-xs text-[var(--muted)]">Excluded: {item.reason}</span>}
           </span>
         </li>

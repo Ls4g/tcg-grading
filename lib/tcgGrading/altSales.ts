@@ -169,6 +169,7 @@ export function altSaleToRow(sale: AltSale, card: AltCard): SoldRow | null {
     altSkipped: sale.skippedReason ?? null,
     altAutograph: Boolean(sale.autographGrade),
     bestOfferPaid: sale.saleType === "best_offer",
+    altCardUrl: card.url ?? null,
   };
 }
 

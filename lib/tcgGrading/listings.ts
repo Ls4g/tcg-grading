@@ -51,6 +51,8 @@ export type SoldRow = {
   /** Alt only: Alt's reason for leaving the sale out of its own value (RELISTED, NOT_PAID...). */
   altSkipped?: string | null;
   altAutograph?: boolean | null;
+  /** Alt only: Alt's page for the card, where the sale can be checked if the eBay link now shows a relist. */
+  altCardUrl?: string | null;
 };
 
 /** What the listing has to match. Built server-side from the card record. */
@@ -95,8 +97,9 @@ export type ListingVerdict = {
   converted?: boolean;
   /** "Alt" when the sale came from Alt's record of this card (grade from Alt, not from a title). */
   source?: "Alt";
-  /** Alt only: where it sold (eBay, Goldin, PWCC...). */
+  /** Alt only: where it sold (eBay, Goldin, PWCC...), and Alt's page for the card. */
   venue?: string;
+  altCardUrl?: string;
   used: boolean;
   reason: string;
 };
@@ -342,6 +345,7 @@ function judgeAltRow(target: CardTarget, row: SoldRow, mode: "graded" | "raw"): 
     title: (row.title ?? "").trim(), url: row.url ?? null, soldDate: row.endedAt ? row.endedAt.slice(0, 10) : null,
     price, grade, cert: null, imageUrl: null, bestOffer: Boolean(row.bestOfferPaid), source: "Alt" as const,
     ...(row.venue ? { venue: row.venue } : {}),
+    ...(row.altCardUrl ? { altCardUrl: row.altCardUrl } : {}),
   };
   const reject = (reason: string): ListingVerdict => ({ ...base, used: false, reason });
   if (mode === "raw") return reject("Alt sales are only used for graded prices");
