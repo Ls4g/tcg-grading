@@ -531,6 +531,14 @@ export async function searchGradedSalesBatch(
     }
   }
 
+  // Say why Alt wasn't used, rather than nothing.
+  if (market.id !== "us") {
+    for (const keyword of Object.keys(alt)) {
+      const outcome = outcomes.get(keyword);
+      if (outcome) outcomes.set(keyword, { ...outcome, altWhy: "Alt's sales are US-dollar sales, so they're only used with the US market (eBay.com)" });
+    }
+  }
+
   if (source.kind === "compsniper" && Object.keys(older).length) {
     const left = await addOlderSales(source.key, older, outcomes, market);
     if (left !== null) {
