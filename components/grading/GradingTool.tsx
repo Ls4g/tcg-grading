@@ -14,6 +14,7 @@ import type { Company, Game, ListingVerdict } from "@/lib/tcgGrading/listings";
 import { MARKETS, type MarketId } from "@/lib/tcgGrading/market";
 import type { PopulationResult } from "@/lib/tcgGrading/population";
 import type { PriceResult } from "@/lib/tcgGrading/price";
+import type { HistoryEntry } from "@/lib/history";
 
 type Language = "english" | "japanese";
 type BatchItem = {
@@ -118,6 +119,15 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
   const [batchRows, setBatchRows] = useState<BatchRow[] | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchError, setBatchError] = useState("");
+
+  // Your checks: every priced card is saved to the account, newest first.
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [historyAll, setHistoryAll] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [opening, setOpening] = useState("");
+  const loadHistory = () => fetch("/api/history").then((r) => r.ok ? r.json() : null)
+    .then((d) => { if (Array.isArray(d?.entries)) setHistory(d.entries); }).catch(() => {});
+  useEffect(() => { loadHistory(); }, []);
 
   // Saved per-viewer preferences load once after mount (the server has no localStorage).
   const [restored, setRestored] = useState(false);
@@ -233,6 +243,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Price search failed.");
       setSales(data);
+      setSavedAt(null);
+      loadHistory();
       const raw = (data as PriceResult).raw;
       const rawMedian = raw?.check.ok ? raw.median : null;
       if (rawMedian != null && rawSource !== "user") {
@@ -246,6 +258,40 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
     } finally {
       setPricing(false);
     }
+  }
+
+  async function openSaved(entry: HistoryEntry) {
+    setOpening(entry.id); setError("");
+    try {
+      const response = await fetch(`/api/history?id=${encodeURIComponent(entry.id)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Couldn't open that check.");
+      const result = data as PriceResult;
+      setGame(result.card.game);
+      setLanguage(result.language);
+      setMarketId(result.market);
+      setCards(null);
+      setCard(result.card);
+      setVersionKey(result.version.key);
+      setCustomOpen(false);
+      setSales(result);
+      setSavedAt(entry.at);
+      const rawMedian = result.raw?.check.ok ? result.raw.median : null;
+      const local = result.language === "english" ? localRaw(result.version.rawMarketUsd) : null;
+      setRawCost(rawMedian != null ? String(rawMedian) : local != null ? String(local) : "");
+      setRawSource(rawMedian != null ? "ebay" : local != null ? "tcgplayer" : null);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't open that check.");
+    } finally {
+      setOpening("");
+    }
+  }
+
+  async function clearSaved() {
+    if (!window.confirm("Delete all your saved checks? This can't be undone.")) return;
+    await fetch("/api/history", { method: "DELETE" }).catch(() => {});
+    setHistory([]);
   }
 
   // One Piece versions have their own artwork (parallel, promo...), so each
@@ -608,6 +654,41 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         )}
       </section>
 
+      {!card && history && history.length > 0 && (
+        <section className={`${card$} mt-4`}>
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 className="text-lg font-extrabold">Your checks</h2>
+            <button type="button" onClick={clearSaved} className="text-xs font-bold text-[var(--muted)] underline">Clear all</button>
+          </div>
+          <p className="-mt-1 mb-3 text-sm text-[var(--muted)]">Every card you price is saved here. Opening one is free: it shows the sales as they were then.</p>
+          <ul className="divide-y divide-[var(--line)]">
+            {(historyAll ? history : history.slice(0, 5)).map((entry) => {
+              const symbol = MARKETS[entry.market]?.symbol ?? "$";
+              return (
+                <li key={entry.id}>
+                  <button type="button" onClick={() => openSaved(entry)} disabled={Boolean(opening)} className="flex w-full items-center gap-3 py-2.5 text-left hover:opacity-80">
+                    {entry.image ? <img src={entry.image} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded object-contain" /> : <span className="h-14 w-10 shrink-0 rounded bg-[var(--bg)]" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-extrabold">{entry.name} <span className="font-normal text-[var(--muted)]">{entry.number}</span></span>
+                      <span className="block truncate text-xs text-[var(--muted)]">{entry.versionLabel} · {MARKETS[entry.market]?.label ?? entry.market} · {new Date(entry.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+                      <span className="mt-0.5 block truncate text-xs font-bold tabular-nums">
+                        {entry.top.length ? entry.top.map((t) => `${t.label} ${fmt(t.median, symbol)}`).join(" · ") : "No graded sales found"}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm font-bold underline">{opening === entry.id ? "Opening…" : "Open"}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {history.length > 5 && (
+            <button type="button" onClick={() => setHistoryAll((v) => !v)} className="mt-2 text-sm font-bold underline">
+              {historyAll ? "Show fewer" : `Show all ${history.length}`}
+            </button>
+          )}
+        </section>
+      )}
+
       {error && <p role="alert" className="mt-4 rounded-2xl border-2 px-4 py-3 text-sm font-bold" style={{ background: "var(--bad-soft)", color: "var(--bad)", borderColor: "var(--bad)" }}>{error}</p>}
 
       {card && (
@@ -781,6 +862,12 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
 
       {sales && advice && !pricing && (
         <section className="mt-4 space-y-4">
+          {savedAt && (
+            <p className="rounded-2xl border-2 border-[var(--sun)] bg-[var(--surface)] px-4 py-3 text-sm">
+              <strong>Saved check from {new Date(savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.</strong>{" "}
+              These are the sales as they were then. Tap &ldquo;Refresh sold prices&rdquo; for the latest.
+            </p>
+          )}
           {(() => {
             const heroPopKey = `${sales.version.key}|${sales.language}`;
             const heroPop = pop?.forKey === heroPopKey ? pop : null;

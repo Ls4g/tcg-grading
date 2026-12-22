@@ -11,16 +11,32 @@ export const metadata = {
 // Every rule on this page mirrors the code in lib/tcgGrading (listings.ts,
 // price.ts, advice.ts). If those change, change this page too.
 
-function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+function Step({ n, title, short, children, more }: {
+  n: number; title: string; short: React.ReactNode; children: React.ReactNode; more?: React.ReactNode;
+}) {
   return (
     <section className="rounded-3xl border-2 border-[var(--ink)] bg-[var(--surface)] p-5 sm:p-6">
       <h2 className="flex items-center gap-2.5 text-xl font-extrabold">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-[var(--ink)] bg-[var(--sun)] text-sm text-[var(--sun-fg)]">{n}</span>
         {title}
       </h2>
+      <p className="mt-3 rounded-2xl border-l-4 border-[var(--sun)] bg-[var(--bg)] px-4 py-2.5 text-base font-bold leading-snug">{short}</p>
       <div className="legal mt-3 space-y-3 text-[15px] leading-relaxed">{children}</div>
+      {more && (
+        <details className="group mt-3">
+          <summary className="cursor-pointer text-sm font-bold text-[var(--muted)] underline">More detail</summary>
+          <div className="legal mt-2 space-y-3 text-sm leading-relaxed text-[var(--muted)]">{more}</div>
+        </details>
+      )}
     </section>
   );
+}
+
+function Good({ children }: { children: React.ReactNode }) {
+  return <strong style={{ color: "var(--good)" }}>{children}</strong>;
+}
+function Bad({ children }: { children: React.ReactNode }) {
+  return <strong style={{ color: "var(--bad)" }}>{children}</strong>;
 }
 
 const EXAMPLE = [
@@ -45,64 +61,73 @@ export default function HowItWorksPage() {
           <Link href="/" className="text-sm font-bold underline">← Back to the app</Link>
         </div>
         <h1 className="font-display mt-4 text-4xl font-extrabold tracking-tight">How we work it out</h1>
-        <p className="mt-2 text-[var(--muted)]">
-          Every answer comes from one sum: what each grade of your card really sells for, how likely each grade is, and what it costs to get there. Here is each part, with nothing hidden.
+        <p className="mt-2 text-lg">
+          Every answer is one sum: <strong>what each grade really sells for</strong>, <strong>how likely each grade is</strong>, and <strong>what grading costs</strong>.
         </p>
 
         <div className="mt-6 space-y-4">
-          <Step n={1} title="Real sold prices, per grade">
+          <Step n={1} title="Real sold prices, per grade" short={<>We use <Good>real sold prices</Good> for your exact card, one price per grade.</>}
+            more={<ul>
+              <li>Sales come from eBay sold listings through CompSniper (an eBay sold-data service): eBay.com in US dollars or eBay.co.uk in pounds.</li>
+              <li>If a grade has fewer than 3 sales in 90 days, we add older ones from eBay&apos;s sold history and mark them &ldquo;older sale&rdquo;.</li>
+              <li>eBay.co.uk&apos;s sold history arrives in US dollars. We convert it back at that day&apos;s rate and mark it &ldquo;converted&rdquo; (can be about 1% out).</li>
+              <li>Alt (alt.xyz) records sales from eBay, Goldin, PWCC/Fanatics, Heritage and more. We only use an Alt card when its sales match the eBay sales our own checks accepted. A sale on both is counted once. Sales Alt flags as relisted, unpaid or listing-price-only are left out.</li>
+              <li>The <strong>median</strong> (middle sale) is used, so one silly sale can&apos;t drag the price.</li>
+            </ul>}>
             <ul>
-              <li>We search eBay sold listings for your exact card (through CompSniper, an eBay sold-data service), on eBay.com in US dollars or eBay.co.uk in pounds.</li>
-              <li>Every sale is sorted by grading company and grade: PSA 10, CGC 9.5, BGS 9 and so on. Each grade is kept separate.</li>
-              <li>We use sales from the <strong>last 90 days</strong>. If a grade has fewer than 3 recent sales, we add older sales from eBay&apos;s sold history (up to 12 months back) and mark them &ldquo;older sale&rdquo;. We don&apos;t go further back: prices from years ago would mislead you.</li>
-              <li>On eBay.co.uk, the sold history comes to us in US dollars. We change it back to pounds at the exchange rate on the day of the sale and mark it &ldquo;converted&rdquo;. It can be about 1% out.</li>
-              <li><strong>US prices also use Alt</strong> (alt.xyz), which keeps a record of every sale of a card version: eBay, Goldin, PWCC/Fanatics, Heritage and more, with the grade recorded as data. We only use an Alt card when we can confirm it&apos;s your version, usually because its sales are the same eBay sales our own checks matched. A sale seen on both eBay and Alt is counted once. Alt sales are marked &ldquo;via Alt&rdquo;, and sales Alt flags as relisted, unpaid or listing-price-only are left out.</li>
-              <li>The price for each grade is the <strong>median</strong>, the middle sale. One silly sale can&apos;t drag it up or down the way an average can.</li>
-              <li>Every sale has a link to the original listing, so you can check it.</li>
+              <li><strong>Last 90 days</strong>, up to 12 months if sales are thin.</li>
+              <li>Each grade on its own: PSA 10, CGC 9.5, BGS 9 and so on.</li>
+              <li><strong>US prices also use Alt</strong>, which adds auction houses. Marked &ldquo;via Alt&rdquo;.</li>
+              <li><strong>Every sale has a link</strong>, so you can check it.</li>
             </ul>
           </Step>
 
-          <Step n={2} title="Sales we leave out, and why">
-            <p>A wrong sale is worse than no sale, so we throw out anything we can&apos;t place with confidence. Each one is listed under &ldquo;excluded&rdquo; with the reason:</p>
+          <Step n={2} title="Sales we leave out" short={<>A wrong sale is worse than no sale. <Bad>Anything doubtful is left out</Bad>, and we show you why.</>}
+            more={<ul>
+              <li><strong>Wrong version</strong> means the title lacks the card number, or names another set, rarity, variant or language.</li>
+              <li><strong>Best Offers:</strong> eBay hides the price paid. On eBay.com we check back for a few days and count the sale once the real price shows. Recent eBay.co.uk Best Offers stay out until they reach the sold history.</li>
+              <li><strong>Same slab sold twice:</strong> when the certificate number matches, only the latest sale counts.</li>
+              <li><strong>Far-off prices:</strong> with 4+ sales at a grade, anything over 3× or under a third of the middle price is left out.</li>
+              <li>Also left out: no link, no sold price, or several cards in one listing.</li>
+            </ul>}>
             <ul>
-              <li><strong>Wrong card or version:</strong> the title doesn&apos;t show the card&apos;s number, names a different set, rarity or variant, or is a different language.</li>
-              <li><strong>Unclear grade:</strong> no readable company and grade, or more than one company named.</li>
-              <li><strong>Accepted Best Offers:</strong> eBay hides the price actually paid, so we can&apos;t use the listed price. On eBay.com we check back for the real price for a few days, and count the sale once it&apos;s found. Older sales from the sold history already show the price paid. Recent eBay.co.uk Best Offers stay out until they reach the sold history.</li>
-              <li><strong>The same slab sold twice:</strong> when the certificate number matches, only the latest sale counts.</li>
-              <li><strong>Prices far from the rest:</strong> with 4 or more sales at a grade, anything over 3× or under a third of the middle price is left out. These are usually a different version hidden in the title, damage, or a lot.</li>
-              <li>Listings with no link, no sold price, or several card options in one listing.</li>
+              <li><strong>Wrong card or version</strong>, or a different language.</li>
+              <li><strong>Unclear grade</strong> or company.</li>
+              <li><strong>Hidden Best Offer prices</strong>, until we find the real price.</li>
+              <li><strong>Prices far from the rest</strong> (often fakes, damage or lots).</li>
+            </ul>
+            <p>Every left-out sale is listed under &ldquo;excluded&rdquo; with its reason.</p>
+          </Step>
+
+          <Step n={3} title="What it's worth ungraded" short={<>Your <strong>raw value</strong> comes from near-mint ungraded sales, or TCGplayer if those look wrong.</>}
+            more={<ul>
+              <li>We drop anything that says played, damaged, creased or &ldquo;read description&rdquo;, or ships from China or Hong Kong (high fake risk).</li>
+              <li>We only use eBay&apos;s raw price with 3+ sales that look believable: close to TCGplayer&apos;s market price and below a 10&apos;s price. Otherwise TCGplayer&apos;s price is used (in pounds for the UK).</li>
+            </ul>}>
+            <ul>
+              <li>You can always <strong>type your own</strong> raw value.</li>
             </ul>
           </Step>
 
-          <Step n={3} title="What your card is worth ungraded">
+          <Step n={4} title="Your chances of each grade" short={<>We <Bad>can&apos;t see your card</Bad>, so <strong>you</strong> set the chances of a 10, 9, 8 or lower.</>}
+            more={<p>PSA&apos;s gem rate is the share of every graded copy at each grade. People mostly send their best copies, so an average copy usually does worse. With no chances set, we tell you the lowest grade that still makes money instead, e.g. &ldquo;Grade with PSA only if it can get a 10&rdquo;.</p>}>
             <ul>
-              <li>We search eBay sold listings for ungraded copies too, and keep only near-mint ones. We drop anything that says played, damaged, creased, &ldquo;read description&rdquo;, or ships from China or Hong Kong (high fake risk).</li>
-              <li>We only use that price when there are 3 or more sales and it looks believable: close to TCGplayer&apos;s market price and below a 10&apos;s price.</li>
-              <li>If not, we use TCGplayer&apos;s price instead (converted to pounds for the UK). You can always type your own.</li>
+              <li><strong>A preset:</strong> Pack fresh, Looks clean or Played.</li>
+              <li><strong>PSA&apos;s gem rate</strong> for that card.</li>
+              <li><strong>Your own numbers</strong> (must add up to 100%).</li>
             </ul>
           </Step>
 
-          <Step n={4} title="Your chances of each grade">
-            <p>We can&apos;t see your card, so we never pretend to grade it. You choose your chances of a 10, 9, 8 and 7-or-lower in one of three ways:</p>
-            <ul>
-              <li><strong>A condition preset:</strong> Pack fresh, Looks clean or Played.</li>
-              <li><strong>PSA&apos;s gem rate:</strong> the share of every copy PSA has graded at each grade (PSA population data). Keep in mind people mostly send their best copies, so real odds for an average copy are often lower.</li>
-              <li><strong>Your own numbers.</strong> They must add up to 100%.</li>
-            </ul>
-            <p>If you don&apos;t set any chances, we can&apos;t give an expected profit. Instead we tell you the lowest grade at which grading still makes money, e.g. &ldquo;Grade with PSA only if it can get a 10&rdquo;.</p>
-          </Step>
-
-          <Step n={5} title="The sum">
-            <p>For each grade, profit is what the slab sells for after selling fees, minus what you&apos;d get selling it raw, minus the grading cost:</p>
+          <Step n={5} title="The sum" short={<>Profit at each grade, weighted by your chances, gives the <Good>expected profit</Good>.</>}
+            more={<p>The selling fee starts at 13% (roughly eBay plus payment fees) and you can change it. Grading cost is what you enter, ideally with postage and insurance. For PSA you can fill it in with one tap.</p>}>
             <p className="rounded-2xl bg-[var(--bg)] px-4 py-3 font-bold">
-              profit at a grade = (sold price × (1 − selling fees)) − raw value − grading cost
+              profit = sold price after fees − raw value − grading cost
             </p>
-            <p>Then each grade&apos;s profit is weighted by your chance of getting it and added up. That gives the <strong>expected profit</strong>: what you&apos;d make on average per card if you graded many copies like yours.</p>
-            <p>The selling fee starts at 13% (roughly eBay plus payment fees) and you can change it. Grading cost is what you enter, ideally including postage and insurance. For PSA you can fill it in with one tap from their current prices.</p>
+            <p>Expected profit is what you&apos;d make <strong>on average per card</strong> if you graded many copies like yours.</p>
           </Step>
 
-          <Step n={6} title="Worked example">
-            <p>Made-up numbers to show the sum, not real prices. Raw value {gbp(RAW)}, fees {FEES}%, PSA grading {gbp(GRADING)}:</p>
+          <Step n={6} title="Worked example" short={<>Made-up numbers, just to show the sum.</>}>
+            <p>Raw value {gbp(RAW)}, fees {FEES}%, PSA grading {gbp(GRADING)}:</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm tabular-nums">
                 <thead>
@@ -128,25 +153,24 @@ export default function HowItWorksPage() {
             <p>
               Expected profit = 30% × {gbp(profit(400))} + 45% × {gbp(profit(150))} + 20% × {gbp(profit(90))} + 5% × {gbp(profit(70))} = <strong>{gbp(expected)}</strong> per card.
             </p>
-            <p>So the call is &ldquo;Grade it with PSA&rdquo;. But notice only the 10 makes money: if you think a 10 is unlikely, lower your chance of a 10 and watch the answer change.</p>
+            <p>So the call is <Good>&ldquo;Grade it with PSA&rdquo;</Good>. But <Bad>only the 10 makes money</Bad>: if a 10 is unlikely, lower its chance and watch the answer change.</p>
           </Step>
 
-          <Step n={7} title="Picking the company, and when we're less sure">
+          <Step n={7} title="Which company, and how sure we are" short={<>We lead with the company that <Good>pays best</Good> and has enough sales behind it.</>}
+            more={<p>If a company has no sales at a grade you gave a chance to, we don&apos;t skip it (that would hide bad outcomes). We use the same grade from another company, or the raw value, and say so.</p>}>
             <ul>
-              <li>We do the sum for every grading company with sales (mostly PSA, CGC and BGS) and lead with the company that pays best <strong>and</strong> has enough of its own sales behind it.</li>
-              <li>If a company has no sales at a grade you gave a chance to, we don&apos;t skip that grade (that would hide bad outcomes). We use the same grade from another company, or assume it sells for the raw value, and tell you we did.</li>
-              <li>A grade with fewer than 3 sales is marked as thin. If most of the answer rests on thin grades or stand-ins, the call says &ldquo;Probably&rdquo; and shows in amber, not green.</li>
+              <li>A grade with <strong>fewer than 3 sales</strong> is marked thin.</li>
+              <li>If the answer rests on thin grades, it says <strong style={{ color: "var(--thin)" }}>&ldquo;Probably&rdquo;</strong> in amber, not green.</li>
             </ul>
           </Step>
 
-          <Step n={8} title="What we don't know">
+          <Step n={8} title="What we don't know" short={<>Sold prices show the <strong>recent past</strong>. <Bad>Only a grading company can decide the grade.</Bad></>}>
             <ul>
-              <li>Your card&apos;s actual condition. Only a grading company can decide the grade.</li>
-              <li>Future prices. Sold prices tell you the recent past.</li>
-              <li>The wait. Grading can take weeks or months, and prices can move while you wait.</li>
-              <li>Other auction sites. Right now we only use eBay sales.</li>
+              <li>Your card&apos;s real condition.</li>
+              <li>Future prices. Grading takes weeks or months, and prices can move.</li>
+              <li>Sales outside eBay, except the auction houses Alt records (US prices only).</li>
             </ul>
-            <p>That&apos;s why every answer shows its sales, its counts and its links: so you can check our working before you spend money.</p>
+            <p>That&apos;s why every answer shows its sales and links: <strong>check our working before you spend money</strong>.</p>
           </Step>
         </div>
       </main>

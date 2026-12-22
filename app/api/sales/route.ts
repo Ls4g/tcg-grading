@@ -1,5 +1,6 @@
 import { limitedUserId, requireBeta } from "@/lib/access";
 import { DailyLimitError } from "@/lib/dailyLimit";
+import { recordHistory } from "@/lib/history";
 import { usdToGbp } from "@/lib/tcgGrading/market";
 import { parsePriceRequest, priceResult, rawReference, resolveRequest } from "@/lib/tcgGrading/price";
 import { searchGradedSalesBatch, soldSourceFromEnv } from "@/lib/tcgGrading/soldSearch";
@@ -28,7 +29,10 @@ export async function POST(request: Request) {
     // Graded and ungraded sales for the card, both cached for 12 hours.
     const [search, rawSearch] = await searchGradedSalesBatch(source, [found.keyword, found.rawKeyword], item.market, limitedUserId(access), { [found.keyword]: found.older }, { [found.keyword]: found.alt });
     const reference = item.language === "english" ? await rawReference(found.resolved.version.rawMarketUsd, item.market, usdToGbp) : null;
-    return Response.json(priceResult(found.resolved, item.language, found.keyword, search, item.market, { keyword: found.rawKeyword, search: rawSearch, reference }));
+    const result = priceResult(found.resolved, item.language, found.keyword, search, item.market, { keyword: found.rawKeyword, search: rawSearch, reference });
+    // Saving to "Your checks" must never cost the person their answer.
+    await recordHistory(access.userId, result).catch(() => {});
+    return Response.json(result);
   } catch (error) {
     if (error instanceof DailyLimitError) return Response.json({ error: error.message }, { status: 429 });
     return Response.json({ error: error instanceof Error ? error.message : "The sold-price search failed." }, { status: 502 });

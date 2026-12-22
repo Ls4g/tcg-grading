@@ -782,3 +782,27 @@ console.log("Promo versions sharing a number pass.");
   assert.deepEqual(dropPriceOutliers([sale(100), sale(110), sale(120), sale(900, "Goldin Auctions")]).filter((v) => v.used).map((v) => v.price), [100, 110, 120]);
 }
 console.log("Alt sales pass.");
+
+// Your checks: the short entry kept per account.
+{
+  const { historyEntry } = await import("../lib/history.ts");
+  const result = {
+    card: { game: "onepiece", id: "ST10-006", name: "Monkey.D.Luffy", number: "ST10-006", setName: "ST10", rarity: null, image: "card.png", versions: [] },
+    version: { key: "ST10-006|dallas", label: "One Piece Day Dallas", rawMarketUsd: null, variantTags: [], image: "dallas.png" },
+    language: "english", market: "us", currency: "USD",
+    buckets: [
+      { label: "PSA 9", company: "PSA", grade: 9, count: 16, median: 300 },
+      { label: "BGS 10 Black Label", company: "BGS", grade: 10, count: 1, median: 9000 },
+      { label: "PSA 10", company: "PSA", grade: 10, count: 60, median: 1114 },
+      { label: "BGS 10", company: "BGS", grade: 10, count: 13, median: 2000 },
+      { label: "CGC 8", company: "CGC", grade: 8, count: 2, median: 90 },
+    ],
+    raw: { median: 120, check: { ok: true, why: null } },
+  };
+  const entry = historyEntry(result, "abc", "2026-12-22T10:00:00.000Z");
+  assert.deepEqual(entry.top.map((t) => t.label), ["PSA 10", "BGS 10", "PSA 9"]);
+  assert.equal(entry.image, "dallas.png");
+  assert.equal(entry.rawMedian, 120);
+  assert.equal(historyEntry({ ...result, raw: { median: 5, check: { ok: false, why: "x" } } }, "b", "t").rawMedian, null);
+  console.log("Your checks pass.");
+}
