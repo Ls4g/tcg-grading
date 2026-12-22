@@ -14,7 +14,7 @@ Every listing used, and every listing excluded (with its reason and link), is sh
    - `COMPSNIPER_API_KEY`: eBay sold-listing searches through CompSniper's own API (preferred).
    - `APIFY_TOKEN` (fallback): the same CompSniper data through its Apify actor, used only when `COMPSNIPER_API_KEY` is not set.
    - `COMPSAPI_KEY` (optional): PSA population for the "Use PSA population" odds (CompsAPI; two requests per card, cached 30 days).
-   - `DAILY_LOOKUP_LIMIT` (optional, default 30): new eBay searches allowed per day across the site; each new card uses 2 (graded + ungraded).
+   - `DAILY_LOOKUP_LIMIT` (optional, default 26): new eBay searches allowed per day across the site; each new card uses 2 (graded + ungraded).
    - `USER_DAILY_LOOKUP_LIMIT` (optional, default 10): the same, per account.
    - `BLOB_READ_WRITE_TOKEN` (optional locally; set automatically on Vercel): persistent cache and sales history.
 3. `npm run dev`

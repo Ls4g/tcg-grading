@@ -373,9 +373,9 @@ assert.match(judgeListing(umbreon, row("Pokemon 2021 Umbreon VMAX 215/203 Alt Ar
 
 // ---- Daily cap on new lookups (memory store when no Blob token) ----
 import { claimDailyLookups, dailyLimit, DailyLimitError } from "../lib/dailyLimit.ts";
-assert.equal(dailyLimit({}), 80);
+assert.equal(dailyLimit({}), 26);
 assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "40" }), 40);
-assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "zero" }), 80);
+assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "zero" }), 26);
 const capDay = new Date("2030-01-01T12:00:00Z");
 assert.deepEqual(await claimDailyLookups(3, capDay, 5), { used: 3, limit: 5, userUsed: null, userLimit: null });
 assert.deepEqual(await claimDailyLookups(2, capDay, 5), { used: 5, limit: 5, userUsed: null, userLimit: null });

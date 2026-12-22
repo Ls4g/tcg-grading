@@ -5,10 +5,11 @@
 
 import { readJson, writeJson } from "./store.ts";
 
-// Each new card uses 2 searches (graded + ungraded), so 80 = about 40 cards.
-// Raised from 30 when beta testers lost their per-account limit (a 10-card
-// binder check alone needs 20).
-export const DEFAULT_DAILY_LIMIT = 80;
+// Each new card counts as 2 searches (graded + ungraded), so 26 = 13 cards.
+// Alt and 12-month history requests aren't counted here, and a card can cost up
+// to 5 CompSniper requests in all: 13 x 5 x 30 days stays inside the 2,000 a
+// month plan. A 10-card binder check needs 20.
+export const DEFAULT_DAILY_LIMIT = 26;
 // 10 = about 5 new cards per person per day.
 export const DEFAULT_USER_DAILY_LIMIT = 10;
 
