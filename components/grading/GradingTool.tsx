@@ -232,7 +232,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
   }, [pricing]);
 
   async function getPrices() {
-    if (!card || !versionKey) return;
+    if (!card || !versionKey || oddsBroken) return;
     setPricing(true); setPricingSeconds(0); setError(""); setSales(null);
     try {
       const response = await fetch("/api/sales", {
@@ -339,6 +339,10 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
 
   const gradeOdds = useMemo(() => toOdds(oddsText), [oddsText]);
   const oddsTotal = ODDS_GRADES.reduce((sum, grade) => sum + (numberOrNull(oddsText[grade]) ?? 0), 0);
+  // Chances typed but not adding up to 100% give a misleading answer, so no
+  // search runs and no call shows until they're fixed (or cleared).
+  const oddsBroken = gradeOdds != null && !oddsAreUsable(gradeOdds);
+  const oddsFixText = `Your grade chances add up to ${Math.round(oddsTotal)}%, not 100%. Fix them in step 3 (or pick a condition) first.`;
 
   const costs: CostInputs = useMemo(() => ({
     rawCost: numberOrNull(rawCost) ?? 0,
@@ -836,9 +840,10 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
           </details>
 
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-4">
-            <button type="button" onClick={getPrices} disabled={pricing || !versionKey} className={button}>
+            <button type="button" onClick={getPrices} disabled={pricing || !versionKey || oddsBroken} className={button}>
               {sales ? "Refresh sold prices" : "Get graded sold prices"}
             </button>
+            {oddsBroken && <p role="alert" className="w-full text-sm font-bold" style={{ color: "var(--bad)" }}>{oddsFixText}</p>}
             <button type="button" onClick={addToBatch} disabled={!versionKey || inBatch || batch.length >= BATCH_MAX} className={quiet}>
               {inBatch ? "In batch ✓" : batch.length >= BATCH_MAX ? `Batch full (${BATCH_MAX})` : "+ Add to batch"}
             </button>
@@ -860,7 +865,13 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         </section>
       )}
 
-      {sales && advice && !pricing && (
+      {sales && advice && !pricing && oddsBroken && (
+        <p role="alert" className="mt-4 rounded-2xl border-2 px-4 py-3 text-sm font-bold" style={{ background: "var(--bad-soft)", color: "var(--bad)", borderColor: "var(--bad)" }}>
+          {oddsFixText} Our call is hidden until then.
+        </p>
+      )}
+
+      {sales && advice && !pricing && !oddsBroken && (
         <section className="mt-4 space-y-4">
           {savedAt && (
             <p className="rounded-2xl border-2 border-[var(--sun)] bg-[var(--surface)] px-4 py-3 text-sm">

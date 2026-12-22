@@ -806,3 +806,18 @@ console.log("Alt sales pass.");
   assert.equal(historyEntry({ ...result, raw: { median: 5, check: { ok: false, why: "x" } } }, "b", "t").rawMedian, null);
   console.log("Your checks pass.");
 }
+
+// "X or better" only when every grade from the top down to X makes money.
+{
+  const b = (company, grade, median) => ({ label: `${company} ${grade}`, company, grade, count: 5, median, low: median, high: median, latest: null, recentCount: 5, recentMedian: median });
+  const noOdds = { rawCost: 20, sellFeePct: 13, gradingCost: { PSA: 25 } };
+  // Dragonite-like: a 10 and a lucky PSA 1 make money, the 9-2 don't.
+  const gap = adviseOn([b("PSA", 10, 14400), b("PSA", 9, 40), b("PSA", 8, 30), b("PSA", 1, 400)], noOdds);
+  assert.equal(gap.headline.action, "Grade with PSA only if it can get a 10");
+  assert.doesNotMatch(gap.verdict, /\b1 or better/);
+  const all = adviseOn([b("PSA", 10, 1000), b("PSA", 9, 500), b("PSA", 3, 200), b("PSA", 1, 100)], noOdds);
+  assert.equal(all.headline.action, "Grade with PSA: every grade with sales beats selling raw");
+  const mid = adviseOn([b("PSA", 10, 1000), b("PSA", 9, 500), b("PSA", 8, 100), b("PSA", 7, 30)], noOdds);
+  assert.equal(mid.headline.action, "Grade with PSA if it can get an 8 or better");
+  console.log("Grade-ladder wording passes.");
+}

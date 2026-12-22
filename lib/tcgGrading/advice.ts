@@ -321,10 +321,21 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
     verdict = `Not worth grading on current sales: no grade, at any company, beats ${money(costs.rawCost)} raw after fees${missingCosts.length === companies.length ? "" : " and grading costs"}.`;
   } else {
     const best = [...profitable].sort((a, b) => value(b) - value(a))[0];
-    const minGrade = Math.min(...profitable.filter((o) => o.company === best.company).map((o) => o.grade));
+    // "X or better" only when every grade from the top down to X makes money:
+    // one lucky low-grade sale must not turn into "a 1 or better".
+    const ladder = outcomes.filter((o) => o.company === best.company).sort((a, b) => b.grade - a.grade);
+    let run = 0;
+    while (run < ladder.length && value(ladder[run]) > 0) run++;
+    const inRun = ladder.slice(0, run).some((o) => o.grade === best.grade);
+    const minGrade = inRun ? ladder[run - 1].grade : best.grade;
+    const a = (g: number) => (Math.floor(g) === 8 ? "an" : "a");
     headline = {
       tone: best.thin ? "thin" : "good",
-      action: best.grade === minGrade ? `Grade with ${best.company} only if it can get ${best.grade === 8 ? "an" : "a"} ${best.grade}` : `Grade with ${best.company} if it can get ${minGrade === 8 ? "an" : "a"} ${minGrade} or better`,
+      action: !inRun || minGrade === ladder[0]?.grade
+        ? `Grade with ${best.company} only if it can get ${a(best.grade)} ${best.grade}`
+        : run === ladder.length && minGrade <= 6
+          ? `Grade with ${best.company}: every grade with sales beats selling raw`
+          : `Grade with ${best.company} if it can get ${a(minGrade)} ${minGrade} or better`,
       company: best.company,
       amount: value(best),
       label: `if it gets ${best.label}`,
@@ -335,7 +346,7 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
     } else if (!belowTen.length) {
       verdict = `Profitable at a 10: ${best.label} at ${money(best.median)} (${money(value(best))} profit). No sales below a 10 were found, so the downside if it grades lower is unknown.`;
     } else {
-      verdict = `Worth grading if it gets ${minGrade} or better. Best result: ${best.label} at ${money(best.median)} (${money(value(best))} profit).`;
+      verdict = `${run === ladder.length && minGrade <= 6 ? "Every grade with sales beats selling raw" : `Worth grading if it gets ${minGrade} or better`}. Best result: ${best.label} at ${money(best.median)} (${money(value(best))} profit).`;
     }
   }
 
