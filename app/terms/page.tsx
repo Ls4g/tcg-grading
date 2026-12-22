@@ -41,7 +41,7 @@ export default function TermsPage() {
       </ul>
 
       <h2>5. Fair use</h2>
-      <p>Each account has a daily limit on new lookups. You must not:</p>
+      <p>New lookups have daily limits, for the whole site and for some accounts. You must not:</p>
       <ul>
         <li>use bots, scripts or scraping to access the app, or try to get around the limits;</li>
         <li>copy, resell or republish the app&apos;s data in bulk;</li>

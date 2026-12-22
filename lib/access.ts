@@ -34,3 +34,12 @@ export async function requireAdmin(): Promise<{ access: Access; error: null } | 
   if (!access?.isAdmin) return { access: null, error: Response.json({ error: "Admins only." }, { status: 403 }) };
   return { access, error: null };
 }
+
+/**
+ * The account a per-account daily limit applies to, or null for none. Beta
+ * testers (a redeemed code) and admins have no per-account limit: codes go to
+ * a few hand-picked people. The site-wide daily limit still applies to them.
+ */
+export function limitedUserId(access: Access): string | null {
+  return access.isAdmin || access.hasBeta ? null : access.userId;
+}

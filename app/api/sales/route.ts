@@ -1,4 +1,4 @@
-import { requireBeta } from "@/lib/access";
+import { limitedUserId, requireBeta } from "@/lib/access";
 import { DailyLimitError } from "@/lib/dailyLimit";
 import { usdToGbp } from "@/lib/tcgGrading/market";
 import { parsePriceRequest, priceResult, rawReference, resolveRequest } from "@/lib/tcgGrading/price";
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const found = await resolveRequest(item);
     if (!found) return Response.json({ error: "That card version could not be found at its source." }, { status: 404 });
     // Graded and ungraded sales for the card, both cached for 12 hours.
-    const [search, rawSearch] = await searchGradedSalesBatch(source, [found.keyword, found.rawKeyword], item.market, access.userId, { [found.keyword]: found.older }, { [found.keyword]: found.alt });
+    const [search, rawSearch] = await searchGradedSalesBatch(source, [found.keyword, found.rawKeyword], item.market, limitedUserId(access), { [found.keyword]: found.older }, { [found.keyword]: found.alt });
     const reference = item.language === "english" ? await rawReference(found.resolved.version.rawMarketUsd, item.market, usdToGbp) : null;
     return Response.json(priceResult(found.resolved, item.language, found.keyword, search, item.market, { keyword: found.rawKeyword, search: rawSearch, reference }));
   } catch (error) {
