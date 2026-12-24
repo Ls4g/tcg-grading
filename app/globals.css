@@ -224,3 +224,16 @@ h3,
   .dog-run .fn-u, .dog-run .ff-u { transform: rotate(-50deg); }
   .dog-run .hn-u, .dog-run .hf-u { transform: rotate(46deg); }
 }
+
+/* Home page: colour behind the header and hero, edge to edge, running on behind
+   the top of the search box. border-image paints outside the box without making
+   the page scroll sideways. */
+.hero-band {
+  --band: #5b3fd9;
+  --action: #8f79f2; /* the logo's slab, so it stands out from the band */
+  color: #fff;
+  border-image: linear-gradient(var(--band), var(--band)) fill 0 / 0 / 100vh 100vw 72px;
+}
+@media (prefers-color-scheme: dark) {
+  .hero-band { --band: #2f2170; }
+}

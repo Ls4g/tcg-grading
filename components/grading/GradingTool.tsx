@@ -76,6 +76,9 @@ function toOdds(text: Record<OddsGrade, string>): GradeOdds | null {
   return Object.fromEntries(ODDS_GRADES.map((grade) => [grade, numberOrNull(text[grade]) ?? 0])) as unknown as GradeOdds;
 }
 
+/** Saved checks on the home page before "Show all"; even, to fill two columns. */
+const HISTORY_SHOWN = 6;
+
 function LimitNotice({ text }: { text: string }) {
   return (
     <div role="alert" className="chunky mt-4 rounded-3xl bg-[var(--surface)] p-5 text-center">
@@ -600,42 +603,45 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
   );
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:py-10">
-      <header className="mb-6 flex items-center gap-2.5">
+    <main className={`mx-auto w-full max-w-5xl px-4 py-6 ${card ? "sm:py-10" : "sm:py-8"}`}>
+      <div className={card ? "" : "hero-band"}>
+      <header className={`flex items-center gap-2.5 ${card ? "mb-6" : "mb-7 sm:mb-10"}`}>
         <BrandMark size={38} />
         {card ? (
-          <h1 className="font-display text-2xl font-extrabold tracking-tight">Slabrador</h1>
+          <h1 className="font-display text-xl font-extrabold tracking-tight max-[359px]:sr-only sm:text-2xl">Slabrador</h1>
         ) : (
-          <p className="font-display text-2xl font-extrabold tracking-tight">Slabrador</p>
+          <p className="font-display text-xl font-extrabold tracking-tight max-[359px]:sr-only sm:text-2xl">Slabrador</p>
         )}
-        <div className="ml-auto flex shrink-0 items-center gap-3">
-          <Link href="/how-it-works" className="rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold sm:text-sm">How it works</Link>
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          <Link href="/how-it-works" className="rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold text-[var(--fg)] sm:text-sm">How it works</Link>
           {isAdmin && <a href="/admin" className="text-sm font-bold underline">Admin</a>}
           <UserButton />
         </div>
       </header>
 
       {!card && <Hero />}
+      </div>
 
-      <section className={card$}>
-        {step(1, "Find your card", Boolean(card))}
-        {!card && <p className="-mt-1 mb-3 text-sm text-[var(--muted)]">Choose the game, then type the card name or the number printed on it (for example OP05-119 or 4/102).</p>}
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-[var(--muted)]">Prices from</span>
-          {(["us", "uk"] as const).map((id) => (
-            <button key={id} type="button" className={chip(marketId === id)} onClick={() => chooseMarket(id)} aria-pressed={marketId === id}>
-              {MARKETS[id].label} ({MARKETS[id].symbol})
-            </button>
-          ))}
+      <section className={`${card$} relative ${card ? "" : "shadow-[6px_6px_0_var(--ink)] sm:p-7"}`}>
+        <div className="flex flex-wrap items-start justify-between gap-x-4">
+          {step(1, "Find your card", Boolean(card))}
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-[var(--muted)]">Prices from</span>
+            {(["us", "uk"] as const).map((id) => (
+              <button key={id} type="button" className={chip(marketId === id)} onClick={() => chooseMarket(id)} aria-pressed={marketId === id}>
+                {MARKETS[id].label.split(" · ")[0]}<span className="hidden sm:inline"> · {MARKETS[id].label.split(" · ")[1]}</span> ({MARKETS[id].symbol})
+              </button>
+            ))}
+          </div>
         </div>
         <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex gap-2">
             <button type="button" className={chip(game === "pokemon")} onClick={() => { setGame("pokemon"); setCards(null); setCard(null); setSales(null); setLanguage("english"); }}>Pokémon</button>
             <button type="button" className={chip(game === "onepiece")} onClick={() => { setGame("onepiece"); setCards(null); setCard(null); setSales(null); }}>One Piece</button>
           </div>
-          <input className={input} value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder={game === "pokemon" ? "e.g. Charizard 4/102 or Umbreon VMAX" : "e.g. Shanks or OP01-120"} aria-label="Card name or number" />
-          <button type="submit" disabled={searching} className={button}>{searching ? "Searching…" : "Search"}</button>
+          <input className={card ? input : `${input} !rounded-2xl !border-[var(--ink)] !px-4 !py-3.5 sm:!text-lg`} value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder={game === "pokemon" ? "Name or number, e.g. Charizard 4/102" : "Name or number, e.g. OP01-120"} aria-label="Card name or number" />
+          <button type="submit" disabled={searching} className={card ? button : `${button} !px-8 !py-3.5 text-lg`}>{searching ? "Searching…" : "Search"}</button>
         </form>
 
         {cards && !card && (
@@ -678,34 +684,43 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       </section>
 
       {!card && history && history.length > 0 && (
-        <section className={`${card$} mt-4`}>
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className="text-lg font-extrabold">Your checks</h2>
+        <section className="mt-10">
+          <div className="mb-1 flex items-baseline justify-between gap-3">
+            <h2 className="text-2xl font-extrabold">Your checks</h2>
             <button type="button" onClick={clearSaved} className="text-xs font-bold text-[var(--muted)] underline">Clear all</button>
           </div>
-          <p className="-mt-1 mb-3 text-sm text-[var(--muted)]">Every card you price is saved here. Opening one is free: it shows the sales as they were then.</p>
-          <ul className="divide-y divide-[var(--line)]">
-            {(historyAll ? history : history.slice(0, 5)).map((entry) => {
+          <p className="mb-4 text-sm text-[var(--muted)]">Every card you price is saved here. Opening one is free: it shows the sales as they were then.</p>
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {(historyAll ? history : history.slice(0, HISTORY_SHOWN)).map((entry) => {
               const symbol = MARKETS[entry.market]?.symbol ?? "$";
               return (
                 <li key={entry.id}>
-                  <button type="button" onClick={() => openSaved(entry)} disabled={Boolean(opening)} className="flex w-full items-center gap-3 py-2.5 text-left hover:opacity-80">
-                    {entry.image ? <img src={entry.image} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded object-contain" /> : <span className="h-14 w-10 shrink-0 rounded bg-[var(--bg)]" />}
+                  <button type="button" onClick={() => openSaved(entry)} disabled={Boolean(opening)}
+                    className="flex h-full w-full items-center gap-4 rounded-3xl border-2 border-[var(--ink)] bg-[var(--surface)] p-3 text-left transition hover:-translate-y-0.5 hover:shadow-[4px_4px_0_var(--ink)] disabled:opacity-60">
+                    {entry.image ? <img src={entry.image} alt="" loading="lazy" className="h-28 w-20 shrink-0 rounded-lg object-contain" /> : <span className="h-28 w-20 shrink-0 rounded-lg bg-[var(--bg)]" />}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-extrabold">{entry.name} <span className="font-normal text-[var(--muted)]">{entry.number}</span></span>
-                      <span className="block truncate text-xs text-[var(--muted)]">{entry.versionLabel} · {MARKETS[entry.market]?.label ?? entry.market} · {new Date(entry.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
-                      <span className="mt-0.5 block truncate text-xs font-bold tabular-nums">
-                        {entry.top.length ? entry.top.map((t) => `${t.label} ${fmt(t.median, symbol)}`).join(" · ") : "No graded sales found"}
+                      <span className="font-display block truncate text-lg font-extrabold leading-tight">{entry.name}</span>
+                      <span className="block truncate text-xs text-[var(--muted)]">{entry.number} · {entry.versionLabel}</span>
+                      <span className="mt-2 block space-y-0.5">
+                        {entry.top.length ? entry.top.map((t) => (
+                          <span key={t.label} className="flex items-baseline gap-2 text-sm tabular-nums">
+                            <span className="w-16 shrink-0 font-bold">{t.label}</span>
+                            <span className="font-extrabold">{fmt(t.median, symbol)}</span>
+                            <span className="truncate text-xs text-[var(--muted)]">{t.count} sale{t.count === 1 ? "" : "s"}</span>
+                          </span>
+                        )) : <span className="block text-sm text-[var(--muted)]">No graded sales found</span>}
+                      </span>
+                      <span className="mt-2 block truncate text-xs text-[var(--muted)]">
+                        {opening === entry.id ? "Opening…" : `${MARKETS[entry.market]?.label ?? entry.market} · ${new Date(entry.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
                       </span>
                     </span>
-                    <span className="shrink-0 text-sm font-bold underline">{opening === entry.id ? "Opening…" : "Open"}</span>
                   </button>
                 </li>
               );
             })}
           </ul>
-          {history.length > 5 && (
-            <button type="button" onClick={() => setHistoryAll((v) => !v)} className="mt-2 text-sm font-bold underline">
+          {history.length > HISTORY_SHOWN && (
+            <button type="button" onClick={() => setHistoryAll((v) => !v)} className="mt-4 text-sm font-bold underline">
               {historyAll ? "Show fewer" : `Show all ${history.length}`}
             </button>
           )}

@@ -5,7 +5,7 @@ import { CONTACT_EMAIL } from "@/lib/legal";
 export default function SiteFooter() {
   const mail = CONTACT_EMAIL.includes("@") ? `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Slabrador: problem report")}` : null;
   return (
-    <footer className="mx-auto w-full max-w-4xl px-4 pb-10 text-xs text-[var(--muted)]">
+    <footer className="mx-auto w-full max-w-5xl px-4 pb-10 text-xs text-[var(--muted)]">
       <p>
         Not financial advice. Prices come from past eBay sales and can be wrong or out of date; you decide what to do with your cards.
         Not affiliated with PSA, CGC, Beckett, eBay, The Pokémon Company, Nintendo or Bandai.
