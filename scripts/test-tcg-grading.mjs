@@ -967,3 +967,11 @@ console.log("ACE grading vs Portgas D. Ace passes.");
   } finally { globalThis.fetch = realFetch; }
 }
 console.log("One Piece version pictures pass.");
+
+// ---- The mascot always matches the verdict ----
+{
+  const { DOG_POSES, verdictPose } = await import("../lib/dogArt.ts");
+  assert.deepEqual([412, -21, 0, null].map(verdictPose), ["grade", "raw", "raw", "unsure"]);
+  for (const [name, { art }] of Object.entries(DOG_POSES)) assert.ok(!/undefined|NaN/.test(art), `${name} artwork is complete`);
+}
+console.log("Mascot poses pass.");

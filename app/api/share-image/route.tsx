@@ -2,7 +2,8 @@
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { LOGO_PNG_DATA_URL } from "@/lib/shareLogo";
-import { SITE_NAME } from "@/lib/legal";
+import { SITE_HOST, SITE_NAME } from "@/lib/legal";
+import { DOG_POSES, verdictPose } from "@/lib/dogArt";
 
 // Draws one result as a shareable PNG. It only redraws numbers the app has
 // already worked out for this user; it makes no price lookups of its own.
@@ -64,6 +65,16 @@ async function cardImage(raw: string) {
   }
 }
 
+const DOG_W = 440;
+
+/** The mascot for this verdict. Satori can't draw our SVG markup directly, so it goes in as a PNG. */
+async function dogImage(amount: string) {
+  const { viewBox, art } = DOG_POSES[verdictPose(!amount ? null : amount.startsWith("+") ? 1 : -1)];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${DOG_W}">${art}</svg>`;
+  const png = await sharp(Buffer.from(svg)).png().toBuffer({ resolveWithObject: true });
+  return { src: `data:image/png;base64,${png.data.toString("base64")}`, width: png.info.width, height: png.info.height };
+}
+
 let displayFont: ArrayBuffer | null | undefined;
 
 /** Bricolage Grotesque from Google Fonts; falls back to the default font if that fails. */
@@ -83,13 +94,16 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const name = text(params, "name", 60);
   const detail = text(params, "detail", 90);
-  const action = text(params, "action", 40);
+  const action = text(params, "action", 80);
   const amount = text(params, "amount", 16);
   const label = text(params, "label", 90);
   const tone = (["good", "bad", "thin"] as const).find((t) => t === params.get("tone")) ?? "thin";
   if (!name || !action) return Response.json({ error: "Missing result." }, { status: 400 });
 
-  const [image, font] = await Promise.all([cardImage(params.get("image") ?? ""), loadDisplayFont()]);
+  const [image, font, dog] = await Promise.all([cardImage(params.get("image") ?? ""), loadDisplayFont(), dogImage(amount)]);
+  // Long calls ("Grade with PSA if it can get a 9 or better") take two lines, so the pictures shrink to fit.
+  const long = action.length > 26;
+  const fit = long ? 0.86 : 1;
   const toneColor = COLORS[tone];
   const amountPositive = amount.startsWith("+");
   const display = font ? "Bricolage" : "sans-serif";
@@ -104,18 +118,19 @@ export async function GET(request: Request) {
         </div>
 
         <div style={{ marginTop: 40, flex: 1, display: "flex", flexDirection: "column", background: COLORS.surface, border: `5px solid ${COLORS.ink}`, borderRadius: 48, boxShadow: `12px 12px 0 ${COLORS.ink}`, padding: 48 }}>
-          <div style={{ display: "flex", justifyContent: "center", flex: 1, minHeight: 0 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flex: 1, minHeight: 0 }}>
             {image ? (
-              <img src={image} alt="" width={CARD_W} height={CARD_H} style={{ borderRadius: 22, border: `4px solid ${COLORS.ink}`, objectFit: "cover" }} />
+              <img src={image} alt="" width={CARD_W * fit} height={CARD_H * fit} style={{ borderRadius: 22, border: `4px solid ${COLORS.ink}`, objectFit: "cover" }} />
             ) : (
-              <div style={{ width: CARD_W, height: CARD_H, borderRadius: 22, border: `4px dashed ${COLORS.muted}`, display: "flex" }} />
+              <div style={{ width: CARD_W * fit, height: CARD_H * fit, borderRadius: 22, border: `4px dashed ${COLORS.muted}`, display: "flex" }} />
             )}
+            <img src={dog.src} width={dog.width * fit} height={dog.height * fit} alt="" />
           </div>
           <div style={{ marginTop: 28, fontSize: 40, fontWeight: 800, display: "flex" }}>{name}</div>
           {detail && <div style={{ marginTop: 4, fontSize: 26, color: COLORS.muted, display: "flex" }}>{detail}</div>}
 
           <div style={{ marginTop: 24, fontSize: 30, fontWeight: 800, color: toneColor, display: "flex" }}>Our call:</div>
-          <div style={{ fontSize: 76, fontWeight: 800, letterSpacing: -2, lineHeight: 1.05, display: "flex" }}>{action}</div>
+          <div style={{ fontSize: long ? 58 : 76, fontWeight: 800, letterSpacing: -2, lineHeight: 1.05, display: "flex" }}>{action}</div>
           {amount && (
             <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 20, background: amountPositive ? COLORS.goodSoft : COLORS.badSoft, borderRadius: 28, padding: "18px 26px" }}>
               <div style={{ fontSize: 64, fontWeight: 800, color: amountPositive ? COLORS.good : COLORS.bad, display: "flex" }}>{amount}</div>
@@ -126,7 +141,7 @@ export async function GET(request: Request) {
 
         <div style={{ marginTop: 32, display: "flex", justifyContent: "space-between", fontSize: 22, color: COLORS.muted, fontFamily: "sans-serif" }}>
           <div style={{ display: "flex" }}>Based on past eBay sales · {date}</div>
-          <div style={{ display: "flex" }}>Not financial advice</div>
+          <div style={{ display: "flex" }}>{SITE_HOST} · Not financial advice</div>
         </div>
       </div>
     ),

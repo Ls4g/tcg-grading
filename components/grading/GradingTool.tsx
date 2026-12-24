@@ -4,6 +4,8 @@
 import { UserButton } from "@clerk/nextjs";
 import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
+import Dog from "@/components/brand/Dog";
+import { verdictPose } from "@/lib/dogArt";
 import ShareButton from "@/components/grading/ShareButton";
 import Hero from "@/components/grading/Hero";
 import { useEffect, useMemo, useState } from "react";
@@ -74,6 +76,16 @@ function toOdds(text: Record<OddsGrade, string>): GradeOdds | null {
   return Object.fromEntries(ODDS_GRADES.map((grade) => [grade, numberOrNull(text[grade]) ?? 0])) as unknown as GradeOdds;
 }
 
+function LimitNotice({ text }: { text: string }) {
+  return (
+    <div role="alert" className="chunky mt-4 rounded-3xl bg-[var(--surface)] p-5 text-center">
+      <Dog pose="sleep" className="mx-auto w-full max-w-[240px]" />
+      <p className="font-display mt-3 text-2xl font-extrabold">Search limit reached</p>
+      <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">{text}</p>
+    </div>
+  );
+}
+
 export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) {
   const [marketId, setMarketId] = useState<MarketId>("us");
   const market = MARKETS[marketId];
@@ -107,6 +119,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
   const [pricingSeconds, setPricingSeconds] = useState(0);
   const [numbersOpen, setNumbersOpen] = useState(true);
   const [error, setError] = useState("");
+  // The message from a search-limit refusal, so it shows as "come back later" and not as a fault.
+  const [limitText, setLimitText] = useState("");
 
   const [rawCost, setRawCost] = useState("");
   /** Where the ungraded value came from; eBay's raw median replaces TCGplayer's unless the user typed one. */
@@ -241,6 +255,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         body: JSON.stringify({ game: card.game, versionKey, language, market: marketId }),
       });
       const data = await response.json();
+      if (response.status === 429) setLimitText(data.error ?? "");
       if (!response.ok) throw new Error(data.error ?? "Price search failed.");
       setSales(data);
       setSavedAt(null);
@@ -327,6 +342,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         body: JSON.stringify({ items: batch.map(({ game, versionKey, language }) => ({ game, versionKey, language, market: marketId })) }),
       });
       const data = await response.json();
+      if (response.status === 429) setLimitText(data.error ?? "");
       if (!response.ok) throw new Error(data.error ?? "Batch failed.");
       const results = data.results as Array<{ ok: true; result: PriceResult } | { ok: false; error: string }>;
       setBatchRows(batch.map((item, index) => ({ ...item, ...results[index] })));
@@ -694,7 +710,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         </section>
       )}
 
-      {error && <p role="alert" className="mt-4 rounded-2xl border-2 px-4 py-3 text-sm font-bold" style={{ background: "var(--bad-soft)", color: "var(--bad)", borderColor: "var(--bad)" }}>{error}</p>}
+      {error && error === limitText && <LimitNotice text={error} />}
+      {error && error !== limitText && <p role="alert" className="mt-4 rounded-2xl border-2 px-4 py-3 text-sm font-bold" style={{ background: "var(--bad-soft)", color: "var(--bad)", borderColor: "var(--bad)" }}>{error}</p>}
 
       {card && (
         <section className={`${card$} mt-4`}>
@@ -854,10 +871,10 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       )}
 
       {pricing && (
-        <section className={`${card$} mt-4 flex items-center gap-4`} role="status" aria-live="polite">
-          <span className="h-9 w-9 shrink-0 rounded-full border-4 border-[var(--line)]" style={{ borderTopColor: "var(--action)", animation: "tcg-spin 0.9s linear infinite" }} aria-hidden="true" />
+        <section className={`${card$} mt-4 text-center`} role="status" aria-live="polite">
+          <Dog pose="run" className="mx-auto w-full max-w-[280px]" />
           <div>
-            <p className="font-semibold">Searching eBay sold listings…</p>
+            <p className="font-display mt-3 text-2xl font-extrabold">Getting sold prices…</p>
             <p className="text-sm text-[var(--muted)]">
               Usually 30–60 seconds. {pricingSeconds}s so far.
               {pricingSeconds > 75 ? " Busy cards take longer; it gives up after 3 minutes." : " You can keep this tab open in the background."}
@@ -887,20 +904,21 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
             const tone = advice.headline.tone;
             return (
               <div className="chunky rounded-3xl bg-[var(--surface)] p-5 sm:p-6">
+                <Dog pose={verdictPose(advice.headline.amount)} className="float-right -mr-1 mb-1 ml-3 w-[116px] sm:w-[150px]" />
                 <p className="text-sm font-extrabold" style={{ color: tone === "good" ? toneColor.good : tone === "bad" ? toneColor.bad : toneColor.thin }}>
                   Our call:
                 </p>
-                <p className="mt-1 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+                <p className={`mt-1 font-extrabold leading-tight tracking-tight sm:text-4xl ${advice.headline.action.length > 26 ? "text-2xl" : "text-3xl"}`}>
                   <span className="font-display">{advice.headline.action}</span>
                 </p>
                 {advice.headline.amount != null && (
-                  <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-2xl px-4 py-3" style={{ background: advice.headline.amount > 0 ? toneSoft.good : toneSoft.bad }}>
+                  <div className="clear-both mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-2xl px-4 py-3" style={{ background: advice.headline.amount > 0 ? toneSoft.good : toneSoft.bad }}>
                     <span className="font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: advice.headline.amount > 0 ? toneColor.good : toneColor.bad }}>{signed(advice.headline.amount)}</span>
                     <span className="text-sm font-bold">{advice.headline.label}</span>
                   </div>
                 )}
                 {tone === "thin" && (
-                  <p className="mt-2 text-sm font-bold" style={{ color: toneColor.thin }}>Few sales behind this. Treat it as a rough guide.</p>
+                  <p className="clear-both pt-2 text-sm font-bold" style={{ color: toneColor.thin }}>Few sales behind this. Treat it as a rough guide.</p>
                 )}
                 {canPop && (
                   <div className="mt-4 text-xs">
@@ -1232,7 +1250,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
               </button>
             </div>
           </div>
-          {batchError && <p role="alert" className="mt-3 rounded-xl px-4 py-3 text-sm" style={{ background: "var(--bad-soft)", color: "var(--bad)" }}>{batchError}</p>}
+          {batchError && batchError === limitText && <LimitNotice text={batchError} />}
+          {batchError && batchError !== limitText && <p role="alert" className="mt-3 rounded-xl px-4 py-3 text-sm" style={{ background: "var(--bad-soft)", color: "var(--bad)" }}>{batchError}</p>}
 
           {!ranked && (
             <ul className="mt-3 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">

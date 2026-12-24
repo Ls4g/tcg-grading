@@ -64,11 +64,6 @@ h3,
   background: conic-gradient(from 200deg, #ff8fb1, #ffd23f, #7fe3c4, #8ea8ff, #d59bff, #ff8fb1);
 }
 
-@keyframes tcg-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 /* Legal pages: headings and lists inside the text box. */
 .legal h2 {
@@ -85,4 +80,55 @@ h3,
 }
 .legal a {
   text-decoration: underline;
+}
+
+/* ---- Slabrador (artwork in lib/dogArt.ts) ---- */
+.dog * { transform-box: view-box; }
+@keyframes dog-front-upper { 0%, 100% { transform: rotate(-58deg); } 25% { transform: rotate(-12deg); } 50% { transform: rotate(38deg); } 75% { transform: rotate(0deg); } }
+@keyframes dog-front-lower { 0%, 100% { transform: rotate(4deg); } 25% { transform: rotate(2deg); } 50% { transform: rotate(22deg); } 75% { transform: rotate(88deg); } }
+@keyframes dog-hind-upper { 0%, 100% { transform: rotate(54deg); } 25% { transform: rotate(8deg); } 50% { transform: rotate(-44deg); } 75% { transform: rotate(0deg); } }
+@keyframes dog-hind-lower { 0%, 100% { transform: rotate(12deg); } 25% { transform: rotate(72deg); } 50% { transform: rotate(34deg); } 75% { transform: rotate(14deg); } }
+@keyframes dog-bob { 0%, 100% { transform: translateY(-5px) rotate(-2deg); } 50% { transform: translateY(3px) rotate(3deg); } }
+@keyframes dog-tail { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(16deg); } }
+@keyframes dog-ear { 0%, 100% { transform: rotate(4deg); } 45% { transform: rotate(26deg); } }
+@keyframes dog-nod { 0%, 100% { transform: rotate(2deg); } 50% { transform: rotate(-4deg); } }
+@keyframes dog-card { 0%, 100% { transform: rotate(16deg); } 50% { transform: rotate(4deg); } }
+@keyframes dog-shadow { 0%, 100% { transform: scaleX(1.08); } 50% { transform: scaleX(0.84); } }
+@keyframes dog-dust { to { transform: translateX(-320px); } }
+@keyframes dog-breath { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.012, 1.045); } }
+@keyframes dog-rest { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes dog-z { 0% { opacity: 0; transform: translate(-6px, 8px); } 25%, 60% { opacity: 1; } 100% { opacity: 0; transform: translate(5px, -9px); } }
+@keyframes dog-wag { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(12deg); } }
+
+/* Longhands: the build drops a nameless `animation` shorthand, timing and all. */
+.dog-run [class] { animation-duration: 0.62s; animation-timing-function: linear; animation-iteration-count: infinite; }
+.dog-run .fn-u, .dog-run .ff-u { animation-name: dog-front-upper; }
+.dog-run .fn-l, .dog-run .ff-l { animation-name: dog-front-lower; }
+.dog-run .hn-u, .dog-run .hf-u { animation-name: dog-hind-upper; }
+.dog-run .hn-l, .dog-run .hf-l { animation-name: dog-hind-lower; }
+.dog-run .ff-u, .dog-run .ff-l, .dog-run .hf-u, .dog-run .hf-l { animation-delay: -0.09s; }
+.dog-run .bob { animation-name: dog-bob; transform-origin: 150px 100px; }
+.dog-run .tail { animation-name: dog-tail; }
+.dog-run .ear { animation-name: dog-ear; }
+.dog-run .nod { animation-name: dog-nod; transform-origin: 196px 74px; }
+.dog-run .card { animation-name: dog-card; }
+.dog-run .shadow { animation-name: dog-shadow; transform-origin: 150px 190px; }
+.dog-run .bob, .dog-run .tail, .dog-run .ear, .dog-run .nod, .dog-run .card, .dog-run .shadow { animation-timing-function: ease-in-out; }
+.dog-run .dust { animation-name: dog-dust; animation-duration: 1.24s; }
+.dog-sleep .breath { animation: dog-breath 3.7s ease-in-out infinite; transform-origin: 150px 168px; }
+.dog-sleep .rest { animation: dog-rest 3.7s ease-in-out infinite; }
+.dog-sleep .z1, .dog-sleep .z2, .dog-sleep .z3 { animation: dog-z 3.7s ease-in-out infinite; }
+.dog-sleep .z2 { animation-delay: -3.1s; }
+.dog-sleep .z3 { animation-delay: -2.6s; }
+/* A short wag when the card is worth grading, then still, so it doesn't pull the eye off the price. */
+.dog-grade .wag { animation: dog-wag 0.36s ease-in-out 0.3s 4; transform-origin: 146px 206px; }
+
+/* His dark outline disappears on black, so dark mode adds a light edge round him. */
+@media (prefers-color-scheme: dark) {
+  .dog { filter: drop-shadow(1.2px 0 0 #8d8aa8) drop-shadow(-1.2px 0 0 #8d8aa8) drop-shadow(0 1.2px 0 #8d8aa8) drop-shadow(0 -1.2px 0 #8d8aa8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dog [class] { animation: none !important; }
+  .dog-run .fn-u, .dog-run .ff-u { transform: rotate(-50deg); }
+  .dog-run .hn-u, .dog-run .hf-u { transform: rotate(46deg); }
 }
