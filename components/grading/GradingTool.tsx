@@ -636,6 +636,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                     <li key={`${item.game}-${version?.key ?? item.id}`}>
                       <button type="button" onClick={() => pickCard(item, version ?? undefined)} className="flex h-full w-full flex-col rounded-2xl border-2 border-[var(--ink)] bg-[var(--surface)] p-2 text-left transition hover:-translate-y-0.5 hover:shadow-[4px_4px_0_var(--ink)]">
                         {(version?.image ?? item.image) && <img src={(version?.image ?? item.image) as string} alt="" loading="lazy" className="mx-auto aspect-[63/88] w-full rounded-lg object-contain" />}
+                        {version?.image === "" && <span className="mx-auto flex aspect-[63/88] w-full items-center justify-center rounded-lg border-2 border-dashed border-[var(--line)] p-3 text-center text-xs text-[var(--muted)]">No picture of this version yet</span>}
                         <span className="font-display mt-2 block text-sm font-extrabold leading-tight">{item.name}</span>
                         {version && <span className="mt-1 block self-start rounded-full px-2 py-0.5 text-[11px] font-extrabold leading-snug text-white" style={{ background: "var(--action)" }}>{version.label}</span>}
                         <span className="block text-xs text-[var(--muted)]">{item.number} · {item.setName}</span>

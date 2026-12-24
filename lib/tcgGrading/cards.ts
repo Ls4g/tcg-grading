@@ -10,6 +10,7 @@
 // so graded sales are only ever compared against the same version.
 
 import { variantTagsIn, type CardTarget, type Game, type PricierVersion } from "./listings.ts";
+import { NO_PICTURE, versionPicture } from "./onePieceImages.ts";
 
 export type CardVersion = {
   /** Stable key the client sends back: "<cardId>|<variantKey>". */
@@ -20,7 +21,7 @@ export type CardVersion = {
   variantTags: string[];
   /** Words a listing must contain (user-typed "other version"). */
   mustMention?: string[];
-  /** This version's own artwork, when the source has one (One Piece). */
+  /** This version's own artwork, when the source has one (One Piece). "" means none is known: don't show the base card's. */
   image?: string | null;
   /** Promo versions: a sale must say at least one of these ("dallas", "day"). */
   identityWords?: string[];
@@ -402,6 +403,24 @@ function separateSharedImageIds(rows: OnePieceRow[]): { list: OnePieceRow[]; wor
   return { list: rows.filter((row) => !dropped.has(row)), wordsByKey };
 }
 
+/**
+ * Versions sharing an image id get the same picture from the source, so each
+ * is looked up on its own. Without a match the plain card keeps the source's
+ * picture and any other version gets none, rather than the wrong card.
+ */
+export async function withOwnPictures(rows: OnePieceRow[], find = versionPicture): Promise<OnePieceRow[]> {
+  return Promise.all(rows.map(async (row) => {
+    if (row.endpoint === "promos" || !row.card_image_id) return row;
+    const named = opVersionBits(row).length > 0;
+    const shared = rows.some((other) => other.endpoint !== "promos" && other.card_image_id === row.card_image_id && other.card_name !== row.card_name);
+    // A name search can return the Manga without its base card, so a named version on the plain id is looked up
+    // too. That also covers aliases ("Mr.3 (Galdino)"), whose picture is fine, so those are never blanked.
+    if (!shared && (!named || row.card_image_id.includes("_"))) return row;
+    const picture = await find(row.card_set_id, row.card_name, row.set_name).catch(() => null);
+    return { ...row, card_image: picture ?? (named && shared ? NO_PICTURE : row.card_image) };
+  }));
+}
+
 const PRICIER_FACTOR = 4;
 
 /** Reads every row, so a version we can't offer (separateSharedImageIds) still protects the others. */
@@ -457,7 +476,7 @@ export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
 export async function searchOnePiece(input: string): Promise<CardResult[]> {
   const trimmed = input.trim();
   const idMatch = /\b((?:OP|ST|EB|PRB)\d{1,2}-\d{3}|P-\d{3})\b/i.exec(trimmed);
-  if (idMatch) return groupOnePiece(await opRowsFor(idMatch[1].toUpperCase()));
+  if (idMatch) return groupOnePiece(await withOwnPictures(await opRowsFor(idMatch[1].toUpperCase())));
   const name = trimmed.replace(/[^\p{L}\p{N}\s.'-]/gu, " ").trim();
   if (name.length < 2) return [];
   const results = await Promise.all(
@@ -466,13 +485,13 @@ export async function searchOnePiece(input: string): Promise<CardResult[]> {
       return Array.isArray(rows) ? rows.map((row) => ({ ...row, endpoint })) : [];
     }),
   );
-  return groupOnePiece(results.flat()).slice(0, 40);
+  return groupOnePiece(await withOwnPictures(results.flat())).slice(0, 40);
 }
 
 async function getOnePieceCard(cardId: string): Promise<CardResult | null> {
   if (!OP_ID.test(cardId)) return null;
   const id = cardId.toUpperCase();
-  return groupOnePiece(await opRowsFor(id)).find((card) => card.id === id) ?? null;
+  return groupOnePiece(await withOwnPictures(await opRowsFor(id))).find((card) => card.id === id) ?? null;
 }
 
 // ---------- Shared ----------

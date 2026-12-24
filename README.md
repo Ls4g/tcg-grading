@@ -49,5 +49,6 @@ To look at the results UI without spending data requests, `node --experimental-s
 ## Data sources
 
 - Cards and raw prices: api.tcgdex.net for Pokémon (replaced api.pokemontcg.io, which shuts down on 1 Mar 2027), optcgapi.com for One Piece (both TCGplayer market prices)
+- One Piece pictures where optcgapi serves one file for several versions: TCGplayer's product list via tcgcsv.com (cached a day)
 - PSA population: CompsAPI (`api.compsapi.com/v1/lookup` + `/v1/population`); their terms allow showing the data and derived figures inside your own product, but not redistributing raw listings in bulk
 - Graded sold listings: eBay.com via CompSniper (`api.compsniper.com/v1/scrape`), or its Apify actor `compsniper/compsniper-ebay-sold-listings` as a fallback

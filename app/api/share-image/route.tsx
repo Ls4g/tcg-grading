@@ -15,7 +15,7 @@ const CARD_H = 560;
 
 // Card pictures may only come from the card databases the app uses, so this
 // route can't be used to fetch arbitrary URLs.
-const IMAGE_HOSTS = new Set(["assets.tcgdex.net", "images.pokemontcg.io", "optcgapi.com", "www.optcgapi.com"]);
+const IMAGE_HOSTS = new Set(["assets.tcgdex.net", "images.pokemontcg.io", "optcgapi.com", "www.optcgapi.com", "tcgplayer-cdn.tcgplayer.com"]);
 
 const COLORS = {
   bg: "#fff4e6",

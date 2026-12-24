@@ -939,3 +939,31 @@ console.log("Pricier-version check passes.");
   assert.equal(parseGrade("Charizard 4/102 PSA 9 crossover from ACE 10"), null);
 }
 console.log("ACE grading vs Portgas D. Ace passes.");
+
+// ---- Pictures for versions the source mixes up (24 Dec 2026) ----
+{
+  const { groupOnePiece, withOwnPictures } = await import("../lib/tcgGrading/cards.ts");
+  const { sameSet, versionPicture } = await import("../lib/tcgGrading/onePieceImages.ts");
+  const card = (card_name, card_image_id) => ({ card_set_id: "OP18-031", card_name, card_image_id, market_price: 1, set_name: "The Dominance of God", endpoint: "sets", rarity: "SR", card_image: "source.jpg" });
+  const rows = [card("Nico Robin", "OP18-031"), card("Nico Robin (Alternate Art)", "OP18-031_p1"), card("Nico Robin (Manga)", "OP18-031")];
+  assert.equal(sameSet("OP15-EB04: Adventure on Kami's Island", "Adventure on Kamis Island"), true);
+  assert.equal(sameSet("ST-24: Starter Deck 24 GREEN Jewelry Bonney", "Starter Deck 24: GREEN Jewelry Bonney"), true);
+  assert.equal(sameSet("OP18: The Dominance of God Release Event Cards", "The Dominance of God"), false);
+
+  // tcgcsv down: the base keeps its picture, the Manga gets none rather than the base card's.
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    assert.deepEqual(groupOnePiece(await withOwnPictures(rows))[0].versions.map((v) => v.image), ["source.jpg", "source.jpg", ""]);
+    // Real tcgcsv products, trimmed.
+    const product = (productId, name) => ({ productId, name, imageCount: 1, extendedData: [{ name: "Number", value: "OP18-031" }] });
+    globalThis.fetch = async (url) => Response.json({ results: String(url).endsWith("/groups")
+      ? [{ groupId: 1, name: "OP18: The Dominance of God" }, { groupId: 2, name: "OP18: The Dominance of God Release Event Cards" }]
+      : [product(712892, "Nico Robin"), product(712893, "Nico Robin (Manga)"), product(735273, "Nico Robin (Alternate Art)")] });
+    const url = (id) => `https://tcgplayer-cdn.tcgplayer.com/product/${id}_400w.jpg`;
+    assert.deepEqual(groupOnePiece(await withOwnPictures(rows))[0].versions.map((v) => v.image), [url(712892), "source.jpg", url(712893)]);
+    assert.equal((await withOwnPictures([rows[2]]))[0].card_image, url(712893), "Manga alone in a name search");
+    assert.equal(await versionPicture("OP18-031", "Nico Robin (SP)", "The Dominance of God"), null);
+  } finally { globalThis.fetch = realFetch; }
+}
+console.log("One Piece version pictures pass.");
