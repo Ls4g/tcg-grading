@@ -5,8 +5,8 @@ export default function Hero() {
     <section className="mb-5 grid items-center gap-6 sm:grid-cols-[1.25fr_1fr]">
       <div>
         <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-6xl sm:leading-[1.05]">
-          Is your pull worth{" "}
-          <span className="mt-1 inline-block whitespace-nowrap rounded-2xl border-2 border-[var(--ink)] bg-[var(--sun)] px-2 text-[var(--sun-fg)] shadow-[4px_4px_0_var(--ink)]">a slab?</span>
+          Should you{" "}
+          <span className="mt-1 inline-block whitespace-nowrap rounded-2xl border-2 border-[var(--ink)] bg-[var(--sun)] px-2 text-[var(--sun-fg)] shadow-[4px_4px_0_var(--ink)]">slab it?</span>
         </h1>
         <p className="mt-3 max-w-md text-sm text-[var(--muted)] sm:mt-4 sm:text-lg">
           No guessing from a photo. We show what your exact card has sold for at every PSA, CGC and BGS grade, your chances of each, and the sums after fees.

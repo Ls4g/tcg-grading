@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
-import { Bricolage_Grotesque, Nunito } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const display = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600", "800"], variable: "--font-display", display: "swap" });
-const body = Nunito({ subsets: ["latin"], weight: ["500", "700", "800"], variable: "--font-body", display: "swap" });
+// Fonts live in the repo (Google Fonts, OFL): fetching them during the build failed deployments at random.
+const display = localFont({ src: "./fonts/bricolage-grotesque-latin.woff2", weight: "600 800", variable: "--font-display", display: "swap" });
+const body = localFont({ src: "./fonts/nunito-latin.woff2", weight: "500 800", variable: "--font-body", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Slabrador",
