@@ -5,7 +5,7 @@ import { SITE_NAME } from "@/lib/legal";
 
 export const metadata = {
   title: `How we work it out · ${SITE_NAME}`,
-  description: "Where Slab or Not's prices and odds come from, which sales we leave out, and the exact sum behind every answer.",
+  description: "Where Slabrador's prices and odds come from, which sales we leave out, and the exact sum behind every answer.",
 };
 
 // Every rule on this page mirrors the code in lib/tcgGrading (listings.ts,

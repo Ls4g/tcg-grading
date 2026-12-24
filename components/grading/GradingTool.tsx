@@ -586,9 +586,9 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       <header className="mb-6 flex items-center gap-2.5">
         <BrandMark size={38} />
         {card ? (
-          <h1 className="font-display text-2xl font-extrabold tracking-tight">Slab or Not</h1>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight">Slabrador</h1>
         ) : (
-          <p className="font-display text-2xl font-extrabold tracking-tight">Slab or Not</p>
+          <p className="font-display text-2xl font-extrabold tracking-tight">Slabrador</p>
         )}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <Link href="/how-it-works" className="rounded-full border-2 border-[var(--ink)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold sm:text-sm">How it works</Link>

@@ -24,7 +24,7 @@ export default function ShareButton({ result }: { result: ShareResult }) {
       const res = await fetch(`/api/share-image?${params}`);
       if (!res.ok) throw new Error(String(res.status));
       const blob = await res.blob();
-      const fileName = `slab-or-not-${result.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "result"}.png`;
+      const fileName = `slabrador-${result.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "result"}.png`;
       const file = new File([blob], fileName, { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) {
         try {

@@ -5,7 +5,7 @@ import SiteFooter from "@/components/legal/SiteFooter";
 import { getAccess } from "@/lib/access";
 
 export const metadata: Metadata = {
-  title: "Slab or Not",
+  title: "Slabrador",
   description: "Graded sold prices by company and grade, and whether grading a card pays.",
 };
 
