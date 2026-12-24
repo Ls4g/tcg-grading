@@ -84,10 +84,98 @@ h3,
 
 /* ---- Slabrador (artwork in lib/dogArt.ts) ---- */
 .dog * { transform-box: view-box; }
-@keyframes dog-front-upper { 0%, 100% { transform: rotate(-58deg); } 25% { transform: rotate(-12deg); } 50% { transform: rotate(38deg); } 75% { transform: rotate(0deg); } }
-@keyframes dog-front-lower { 0%, 100% { transform: rotate(4deg); } 25% { transform: rotate(2deg); } 50% { transform: rotate(22deg); } 75% { transform: rotate(88deg); } }
-@keyframes dog-hind-upper { 0%, 100% { transform: rotate(54deg); } 25% { transform: rotate(8deg); } 50% { transform: rotate(-44deg); } 75% { transform: rotate(0deg); } }
-@keyframes dog-hind-lower { 0%, 100% { transform: rotate(12deg); } 25% { transform: rotate(72deg); } 50% { transform: rotate(34deg); } 75% { transform: rotate(14deg); } }
+@keyframes dog-front-upper {
+  0% { transform: rotate(-52.0deg); }
+  5% { transform: rotate(-49.5deg); }
+  10% { transform: rotate(-42.0deg); }
+  15% { transform: rotate(-31.6deg); }
+  20% { transform: rotate(-20.2deg); }
+  25% { transform: rotate(-10.0deg); }
+  30% { transform: rotate(0.7deg); }
+  35% { transform: rotate(13.1deg); }
+  40% { transform: rotate(25.0deg); }
+  45% { transform: rotate(34.1deg); }
+  50% { transform: rotate(38.0deg); }
+  55% { transform: rotate(35.5deg); }
+  60% { transform: rotate(28.0deg); }
+  65% { transform: rotate(17.6deg); }
+  70% { transform: rotate(6.2deg); }
+  75% { transform: rotate(-4.0deg); }
+  80% { transform: rotate(-14.7deg); }
+  85% { transform: rotate(-27.1deg); }
+  90% { transform: rotate(-39.0deg); }
+  95% { transform: rotate(-48.1deg); }
+  100% { transform: rotate(-52.0deg); }
+}
+@keyframes dog-front-lower {
+  0% { transform: rotate(6.0deg); }
+  5% { transform: rotate(0.5deg); }
+  10% { transform: rotate(-1.9deg); }
+  15% { transform: rotate(-1.9deg); }
+  20% { transform: rotate(-0.3deg); }
+  25% { transform: rotate(2.0deg); }
+  30% { transform: rotate(5.3deg); }
+  35% { transform: rotate(10.0deg); }
+  40% { transform: rotate(16.0deg); }
+  45% { transform: rotate(22.7deg); }
+  50% { transform: rotate(30.0deg); }
+  55% { transform: rotate(39.9deg); }
+  60% { transform: rotate(52.7deg); }
+  65% { transform: rotate(65.1deg); }
+  70% { transform: rotate(73.9deg); }
+  75% { transform: rotate(76.0deg); }
+  80% { transform: rotate(68.4deg); }
+  85% { transform: rotate(53.2deg); }
+  90% { transform: rotate(34.8deg); }
+  95% { transform: rotate(17.6deg); }
+  100% { transform: rotate(6.0deg); }
+}
+@keyframes dog-hind-upper {
+  0% { transform: rotate(50.0deg); }
+  5% { transform: rotate(47.2deg); }
+  10% { transform: rotate(39.2deg); }
+  15% { transform: rotate(28.3deg); }
+  20% { transform: rotate(16.5deg); }
+  25% { transform: rotate(6.0deg); }
+  30% { transform: rotate(-4.8deg); }
+  35% { transform: rotate(-17.3deg); }
+  40% { transform: rotate(-29.2deg); }
+  45% { transform: rotate(-38.2deg); }
+  50% { transform: rotate(-42.0deg); }
+  55% { transform: rotate(-39.2deg); }
+  60% { transform: rotate(-31.2deg); }
+  65% { transform: rotate(-20.3deg); }
+  70% { transform: rotate(-8.5deg); }
+  75% { transform: rotate(2.0deg); }
+  80% { transform: rotate(12.8deg); }
+  85% { transform: rotate(25.3deg); }
+  90% { transform: rotate(37.2deg); }
+  95% { transform: rotate(46.2deg); }
+  100% { transform: rotate(50.0deg); }
+}
+@keyframes dog-hind-lower {
+  0% { transform: rotate(14.0deg); }
+  5% { transform: rotate(22.2deg); }
+  10% { transform: rotate(34.3deg); }
+  15% { transform: rotate(47.3deg); }
+  20% { transform: rotate(58.2deg); }
+  25% { transform: rotate(64.0deg); }
+  30% { transform: rotate(63.3deg); }
+  35% { transform: rotate(58.2deg); }
+  40% { transform: rotate(50.7deg); }
+  45% { transform: rotate(42.6deg); }
+  50% { transform: rotate(36.0deg); }
+  55% { transform: rotate(30.5deg); }
+  60% { transform: rotate(24.9deg); }
+  65% { transform: rotate(19.5deg); }
+  70% { transform: rotate(15.1deg); }
+  75% { transform: rotate(12.0deg); }
+  80% { transform: rotate(10.0deg); }
+  85% { transform: rotate(8.6deg); }
+  90% { transform: rotate(8.5deg); }
+  95% { transform: rotate(10.1deg); }
+  100% { transform: rotate(14.0deg); }
+}
 @keyframes dog-bob { 0%, 100% { transform: translateY(-5px) rotate(-2deg); } 50% { transform: translateY(3px) rotate(3deg); } }
 @keyframes dog-tail { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(16deg); } }
 @keyframes dog-ear { 0%, 100% { transform: rotate(4deg); } 45% { transform: rotate(26deg); } }
@@ -101,12 +189,12 @@ h3,
 @keyframes dog-wag { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(12deg); } }
 
 /* Longhands: the build drops a nameless `animation` shorthand, timing and all. */
-.dog-run [class] { animation-duration: 0.62s; animation-timing-function: linear; animation-iteration-count: infinite; }
+.dog-run [class] { animation-duration: 0.74s; animation-timing-function: linear; animation-iteration-count: infinite; }
 .dog-run .fn-u, .dog-run .ff-u { animation-name: dog-front-upper; }
 .dog-run .fn-l, .dog-run .ff-l { animation-name: dog-front-lower; }
 .dog-run .hn-u, .dog-run .hf-u { animation-name: dog-hind-upper; }
 .dog-run .hn-l, .dog-run .hf-l { animation-name: dog-hind-lower; }
-.dog-run .ff-u, .dog-run .ff-l, .dog-run .hf-u, .dog-run .hf-l { animation-delay: -0.09s; }
+.dog-run .ff-u, .dog-run .ff-l, .dog-run .hf-u, .dog-run .hf-l { animation-delay: -0.1s; }
 .dog-run .bob { animation-name: dog-bob; transform-origin: 150px 100px; }
 .dog-run .tail { animation-name: dog-tail; }
 .dog-run .ear { animation-name: dog-ear; }
@@ -114,7 +202,7 @@ h3,
 .dog-run .card { animation-name: dog-card; }
 .dog-run .shadow { animation-name: dog-shadow; transform-origin: 150px 190px; }
 .dog-run .bob, .dog-run .tail, .dog-run .ear, .dog-run .nod, .dog-run .card, .dog-run .shadow { animation-timing-function: ease-in-out; }
-.dog-run .dust { animation-name: dog-dust; animation-duration: 1.24s; }
+.dog-run .dust { animation-name: dog-dust; animation-duration: 1.48s; }
 .dog-sleep .breath { animation: dog-breath 3.7s ease-in-out infinite; transform-origin: 150px 168px; }
 .dog-sleep .rest { animation: dog-rest 3.7s ease-in-out infinite; }
 .dog-sleep .z1, .dog-sleep .z2, .dog-sleep .z3 { animation: dog-z 3.7s ease-in-out infinite; }
@@ -125,7 +213,11 @@ h3,
 
 /* His dark outline disappears on black, so dark mode adds a light edge round him. */
 @media (prefers-color-scheme: dark) {
-  .dog { filter: drop-shadow(1.2px 0 0 #8d8aa8) drop-shadow(-1.2px 0 0 #8d8aa8) drop-shadow(0 1.2px 0 #8d8aa8) drop-shadow(0 -1.2px 0 #8d8aa8); }
+  .dog:not(.dog-run) { filter: drop-shadow(1.2px 0 0 #8d8aa8) drop-shadow(-1.2px 0 0 #8d8aa8) drop-shadow(0 1.2px 0 #8d8aa8) drop-shadow(0 -1.2px 0 #8d8aa8); }
+}
+/* That edge is redrawn every frame while he runs, which stutters on phones, so there his outline itself is lighter. */
+@media (prefers-color-scheme: dark) {
+  .dog-run [stroke="#1d1b3a"] { stroke: #77739a; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dog [class] { animation: none !important; }

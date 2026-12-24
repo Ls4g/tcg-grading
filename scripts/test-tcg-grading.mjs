@@ -294,7 +294,9 @@ assert.match(dropPriceOutliers([...baseTens.slice(0, 5), judgeListing(gear5, row
 
 // ---- Headline (the big number the result leads with) ----
 assert.deepEqual(oddsAdvice.headline, { tone: "good", action: "Grade it with PSA", company: "PSA", amount: 13.4, label: "expected profit with PSA" });
-assert.equal(thinAdvice.headline.label, "expected profit with PSA");
+// This one loses money, so the label says loss rather than "profit" with a minus sign.
+assert.ok(thinAdvice.headline.amount < 0);
+assert.equal(thinAdvice.headline.label, "expected loss with PSA");
 assert.equal(losing.headline.tone, "bad");
 assert.equal(losing.headline.action, "Sell it raw");
 assert.ok(losing.headline.amount < 0);

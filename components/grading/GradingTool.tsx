@@ -92,6 +92,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
   const [fx, setFx] = useState<{ rate: number; date: string } | null>(null);
   const money = (value: number) => fmt(value, market.symbol);
   const signed = (value: number) => `${value >= 0 ? "+" : "−"}${money(Math.abs(value))}`;
+  // "£21 expected loss": the label already says it is a loss, so no minus sign.
+  const headlineAmount = ({ amount, label }: { amount: number; label: string }) => label.startsWith("expected loss") ? money(Math.abs(amount)) : signed(amount);
   /** A TCGplayer US price in the chosen market's currency, or null when it can't be converted. */
   const localRaw = (rawUsd: number | null | undefined) => {
     if (rawUsd == null) return null;
@@ -913,7 +915,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                 </p>
                 {advice.headline.amount != null && (
                   <div className="clear-both mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 rounded-2xl px-4 py-3" style={{ background: advice.headline.amount > 0 ? toneSoft.good : toneSoft.bad }}>
-                    <span className="font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: advice.headline.amount > 0 ? toneColor.good : toneColor.bad }}>{signed(advice.headline.amount)}</span>
+                    <span className="font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: advice.headline.amount > 0 ? toneColor.good : toneColor.bad }}>{headlineAmount({ ...advice.headline, amount: advice.headline.amount })}</span>
                     <span className="text-sm font-bold">{advice.headline.label}</span>
                   </div>
                 )}
@@ -947,7 +949,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                     name: sales.card.name,
                     detail: [sales.card.setName, sales.card.number && `#${sales.card.number}`, sales.version.label, sales.language === "japanese" ? "Japanese" : ""].filter(Boolean).join(" · "),
                     action: advice.headline.action,
-                    amount: advice.headline.amount != null ? signed(advice.headline.amount) : "",
+                    amount: advice.headline.amount != null ? headlineAmount({ ...advice.headline, amount: advice.headline.amount }) : "",
                     label: advice.headline.amount != null ? advice.headline.label : "",
                     tone,
                     image: sales.version.image ?? sales.card.image,

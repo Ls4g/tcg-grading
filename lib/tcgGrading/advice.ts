@@ -299,7 +299,7 @@ export function adviseOn(buckets: GradeBucket[], costs: CostInputs): Advice {
         : solid ? "Sell it raw" : "Probably better to sell raw",
       company: bestExpected.company,
       amount: bestExpected.expectedNet,
-      label: `expected profit with ${bestExpected.company}`,
+      label: `expected ${bestExpected.expectedNet < 0 ? "loss" : "profit"} with ${bestExpected.company}`,
     };
     verdict = bestExpected.expectedNet > 0
       ? `Worth grading at your odds: expected profit ${money(bestExpected.expectedNet)} per card with ${bestExpected.company}${others.length ? ` (${others.join(", ")})` : ""}.`

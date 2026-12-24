@@ -16,7 +16,7 @@ const raw=`<rect x="-31" y="0" width="66" height="92" rx="7" fill="${I}"/><rect 
 const rawText=`<path d="M-28 62 h40 M-28 73 h28" stroke="#c9c4d8" stroke-width="5" stroke-linecap="round"/>`;
 // Red "no" stamp for the sell-raw card. The running dog carries the plain card: there's no verdict yet.
 const RED="#d5341f";
-const stamp=`<g transform="translate(-3 50) rotate(-9)"><rect x="-25" y="-24" width="50" height="48" rx="7" fill="#fff" stroke="${RED}" stroke-width="5"/><g transform="translate(-17.5 -17) scale(1.44)"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3z" fill="${RED}" stroke="${RED}" stroke-width="1.5" stroke-linejoin="round"/><rect x="18.6" y="2" width="4" height="11" rx="1.2" fill="${RED}"/></g></g>`;
+const stamp=`<g transform="translate(13 66) rotate(-9) scale(.5)"><rect x="-25" y="-24" width="50" height="48" rx="7" fill="#fff" stroke="${RED}" stroke-width="5"/><g transform="translate(-17.5 -17) scale(1.44)"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3z" fill="${RED}" stroke="${RED}" stroke-width="1.5" stroke-linejoin="round"/><rect x="18.6" y="2" width="4" height="11" rx="1.2" fill="${RED}"/></g></g>`;
 const ears=(perk: number)=>[1,-1].map(s=>`<g transform="scale(${s} 1) rotate(${perk} 30 -30)"><path d="M29 -34 C48 -38 57 -20 55 4 C54 22 42 26 36 12 C32 0 34 -14 26 -26 Z" fill="${EAR}" ${st()}/></g>`).join("");
 const skull=`<path d="M0 -46 C27 -46 41 -31 41 -9 C41 4 36 10 34 21 C31 38 17 46 0 46 C-17 46 -31 38 -34 21 C-36 10 -41 4 -41 -9 C-41 -31 -27 -46 0 -46 Z" fill="${COAT}" ${st()}/><path d="M0 -42 C7 -30 7 -12 0 0 C-7 -12 -7 -30 0 -42 Z" fill="${CREAM}" opacity=".75"/>`;
 const eyes=(k: Eye)=>k==="shut"?`<path d="M-23 -4 q7 6 14 0 M9 -4 q7 6 14 0" fill="none" ${st(4)}/>`
@@ -73,7 +73,7 @@ export type DogPose = "grade" | "raw" | "unsure" | "run" | "sleep";
 
 export const DOG_POSES: Record<DogPose, { viewBox: string; art: string }> = {
   grade: { viewBox: "20 10 200 224", art: sit({ held: slab, heldRot: -5, showTag: false }) },
-  raw: { viewBox: "20 10 200 224", art: sit({ held: raw + stamp, heldRot: 5, tail: "down", showTag: false }) },
+  raw: { viewBox: "20 10 200 224", art: sit({ held: raw + rawText + stamp, heldRot: 5, tail: "down", showTag: false }) },
   unsure: { viewBox: "20 10 200 224", art: sit({ eye: "unsure", m: "flat", tilt: 13, tail: "down" }) },
   run: { viewBox: "0 0 320 205", art: run },
   sleep: { viewBox: "0 -14 270 200", art: sleep },
