@@ -12,7 +12,11 @@ const BURST="0,-13 2.94,-9.04 7.64,-10.52 7.69,-5.58 12.36,-4.02 9.5,0 12.36,4.0
 const ten=()=>`<path d="M-5.6 -2.4 L-3.2 -4 V4" fill="none" stroke="${P}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="2.8" cy="0" rx="2.7" ry="4" fill="none" stroke="${P}" stroke-width="2.2"/>`;
 // Objects are drawn around the middle of their top edge.
 const slab=`<rect x="-31" y="0" width="70" height="98" rx="9" fill="${I}"/><rect x="-36" y="-5" width="70" height="98" rx="9" fill="${P}" ${st()}/><rect x="-27" y="19" width="52" height="64" rx="5" fill="#fff" ${st(3.5)}/><path d="M-13 51 l9 9 l17 -19" fill="none" stroke="${P}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
-const raw=`<rect x="-31" y="0" width="66" height="92" rx="7" fill="${I}"/><rect x="-36" y="-5" width="66" height="92" rx="7" fill="#fff" ${st()}/><rect x="-28" y="18" width="50" height="34" rx="4" fill="#d9d0fb"/><path d="M-28 62 h40 M-28 73 h28" stroke="#c9c4d8" stroke-width="5" stroke-linecap="round"/>`;
+const raw=`<rect x="-31" y="0" width="66" height="92" rx="7" fill="${I}"/><rect x="-36" y="-5" width="66" height="92" rx="7" fill="#fff" ${st()}/><rect x="-28" y="18" width="50" height="34" rx="4" fill="#d9d0fb"/>`;
+const rawText=`<path d="M-28 62 h40 M-28 73 h28" stroke="#c9c4d8" stroke-width="5" stroke-linecap="round"/>`;
+// Red "no" stamp for the sell-raw card. The running dog carries the plain card: there's no verdict yet.
+const RED="#d5341f";
+const stamp=`<g transform="translate(-3 50) rotate(-9)"><rect x="-25" y="-24" width="50" height="48" rx="7" fill="#fff" stroke="${RED}" stroke-width="5"/><g transform="translate(-17.5 -17) scale(1.44)"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3z" fill="${RED}" stroke="${RED}" stroke-width="1.5" stroke-linejoin="round"/><rect x="18.6" y="2" width="4" height="11" rx="1.2" fill="${RED}"/></g></g>`;
 const ears=(perk: number)=>[1,-1].map(s=>`<g transform="scale(${s} 1) rotate(${perk} 30 -30)"><path d="M29 -34 C48 -38 57 -20 55 4 C54 22 42 26 36 12 C32 0 34 -14 26 -26 Z" fill="${EAR}" ${st()}/></g>`).join("");
 const skull=`<path d="M0 -46 C27 -46 41 -31 41 -9 C41 4 36 10 34 21 C31 38 17 46 0 46 C-17 46 -31 38 -34 21 C-36 10 -41 4 -41 -9 C-41 -31 -27 -46 0 -46 Z" fill="${COAT}" ${st()}/><path d="M0 -42 C7 -30 7 -12 0 0 C-7 -12 -7 -30 0 -42 Z" fill="${CREAM}" opacity=".75"/>`;
 const eyes=(k: Eye)=>k==="shut"?`<path d="M-23 -4 q7 6 14 0 M9 -4 q7 6 14 0" fill="none" ${st(4)}/>`
@@ -45,7 +49,7 @@ ${leg("hf",96,100,20,SHADE)}${leg("ff",196,104,16,SHADE)}
 ${leg("hn",86,98,24,COAT)}${leg("fn",186,104,18,COAT)}
 <circle cx="87" cy="94" r="18.500" fill="${COAT}"/><circle cx="186" cy="100" r="16" fill="${COAT}"/>
 <g class="nod"><path d="M176 58 Q188 84 210 94 L220 82 Q202 70 193 46 Z" fill="${P}" ${st(4)}/>
-<g transform="translate(264 78)"><g class="card"><g transform="scale(.62)">${raw}</g></g></g>
+<g transform="translate(264 78)"><g class="card"><g transform="scale(.62)">${raw}${rawText}</g></g></g>
 <path d="M186 52 C184 26 204 10 226 14 C242 17 250 30 256 40 C268 44 282 46 285 56 C287 70 270 78 252 78 C232 82 218 88 206 80 C194 74 187 64 186 52 Z" fill="${COAT}" ${st()}/>
 <path d="M246 61 C258 67 272 65 284 60" fill="none" ${st(4)}/><path d="M271 45 C280 41 290 46 289 53 C287 60 275 58 271 52 Z" fill="${I}"/>
 <ellipse cx="236" cy="38" rx="4.600" ry="5.400" fill="${I}"/><circle cx="237.600" cy="36" r="1.600" fill="#fff"/>
@@ -69,7 +73,7 @@ export type DogPose = "grade" | "raw" | "unsure" | "run" | "sleep";
 
 export const DOG_POSES: Record<DogPose, { viewBox: string; art: string }> = {
   grade: { viewBox: "20 10 200 224", art: sit({ held: slab, heldRot: -5, showTag: false }) },
-  raw: { viewBox: "20 10 200 224", art: sit({ held: raw, heldRot: 5, tail: "down", showTag: false }) },
+  raw: { viewBox: "20 10 200 224", art: sit({ held: raw + stamp, heldRot: 5, tail: "down", showTag: false }) },
   unsure: { viewBox: "20 10 200 224", art: sit({ eye: "unsure", m: "flat", tilt: 13, tail: "down" }) },
   run: { viewBox: "0 0 320 205", art: run },
   sleep: { viewBox: "0 -14 270 200", art: sleep },
