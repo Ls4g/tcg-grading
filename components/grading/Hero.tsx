@@ -2,7 +2,7 @@ import Dog from "@/components/brand/Dog";
 
 const POINTS = ["Every sale linked", "PSA, CGC and BGS", "Pokémon and One Piece"];
 
-/** A grade written like a slab's label, stuck on behind the dog. */
+/** A grade written like a slab's label, floating around the dog. */
 function Label({ text, className }: { text: string; className: string }) {
   return <span className={`font-display absolute rounded-lg border-2 border-[#1d1b3a] bg-white px-2.5 py-1 text-sm font-extrabold text-[#1d1b3a] shadow-[3px_3px_0_#1d1b3a] ${className}`}>{text}</span>;
 }
@@ -25,11 +25,9 @@ export default function Hero() {
       <Points className="self-center py-3 sm:hidden" />
       <div className="relative w-[124px] sm:w-full">
         <div aria-hidden="true" className="hidden sm:block">
-          <span className="absolute left-0 top-6 h-56 w-40 lg:h-72 lg:w-52 -rotate-12 rounded-2xl bg-white/10" />
-          <span className="absolute right-4 top-2 h-56 w-40 lg:h-72 lg:w-52 rotate-12 rounded-2xl bg-white/10" />
-          <Label text="PSA 10" className="-left-4 top-20 -rotate-6" />
-          <Label text="CGC 9.5" className="right-0 top-4 rotate-6" />
-          <Label text="BGS 9" className="right-0 top-40 rotate-3 lg:top-48" />
+          <Label text="PSA 10" className="-left-10 top-16 -rotate-6 lg:-left-7 lg:top-20" />
+          <Label text="CGC 9.5" className="-right-1 top-6 rotate-6 lg:right-3 lg:top-8" />
+          <Label text="BGS 9" className="-right-2 top-32 rotate-3 lg:right-0 lg:top-40" />
         </div>
         <Dog pose="grade" className="relative mx-auto -mb-[1.7%] block w-full sm:w-[270px] lg:w-[330px]" />
       </div>
