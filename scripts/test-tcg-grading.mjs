@@ -821,3 +821,74 @@ console.log("Alt sales pass.");
   assert.equal(mid.headline.action, "Grade with PSA if it can get an 8 or better");
   console.log("Grade-ladder wording passes.");
 }
+
+// ---- One Piece versions sharing an image id (optcgapi rows, 24 Dec 2026) ----
+{
+  const { groupOnePiece, resolveVersion, targetFor, versionSearchTerms } = await import("../lib/tcgGrading/cards.ts");
+  const { variantTagsIn } = await import("../lib/tcgGrading/listings.ts");
+  const card = (card_set_id, card_name, card_image_id, market_price, set_name = "The Dominance of God", endpoint = "sets") =>
+    ({ card_set_id, card_name, card_image_id, market_price, set_name, endpoint, rarity: "SR", card_image: `${card_name}.jpg` });
+  const robinRows = [
+    card("OP18-031", "Nico Robin", "OP18-031", 1.51),
+    card("OP18-031", "Nico Robin (Alternate Art)", "OP18-031_p1", 27.92),
+    card("OP18-031", "Nico Robin (Manga)", "OP18-031", 1051.45),
+  ];
+  const [robin] = groupOnePiece(robinRows);
+  assert.deepEqual(robin.versions.map((v) => [v.label, v.rawMarketUsd]), [["Base", 1.51], ["Alternate Art", 27.92], ["Manga", 1051.45]]);
+  assert.deepEqual(robin.versions.map((v) => v.key), ["OP18-031|OP18-031", "OP18-031|OP18-031_p1", "OP18-031|OP18-031~Manga"]);
+  // A name search may return only the Manga row; it must not take the base card's key.
+  assert.equal(groupOnePiece([robinRows[2]])[0].versions[0].key, "OP18-031|OP18-031~Manga");
+
+  // Real sold titles, 24 Dec 2026.
+  const pick = (result, label) => targetFor({ card: result, version: result.versions.find((v) => v.label === label) }, "english");
+  const used = (result, label, title) => judgeListing(pick(result, label), row(title, 2500)).used;
+  for (const title of [
+    "One Piece CCG Nico Robin OP18-031 SR Foil Manga OP18 EN Beckett BGS Pristine 10",
+    "ONE PIECE 2026 OP18 Manga Alternate Art Nico Robin OP18-031 EN PSA 10",
+    "Nico Robin OP18-031 Manga Rare Alt Art English PSA 10",
+  ]) {
+    assert.equal(used(robin, "Manga", title), true, title);
+    assert.equal(used(robin, "Base", title), false, title);
+    assert.equal(used(robin, "Alternate Art", title), false, title);
+  }
+  assert.equal(used(robin, "Manga", "PSA 10 Nico Robin SR-SP OP18-031 Manga DOMINANCE OF GOD ONE PIECE Card Japanese"), false);
+  assert.equal(used(robin, "Manga", "One Piece TCG English Nico Robin Manga OP18-031 - PSA 10 CONTENDER"), false);
+
+  // The super alt art is its own tier, not an ordinary alt art.
+  const [gunko] = groupOnePiece([
+    card("OP18-065", "Saint Gunko (065)", "OP18-065", 0.41),
+    card("OP18-065", "Saint Gunko (065) (Alternate Art)", "OP18-065_p1", 16.08),
+    card("OP18-065", "Saint Gunko (065) (Holy Knights of God Super-Alt Art)", "OP18-065", 2451.68),
+  ]);
+  const superTitle = "PSA 10 Saint Gunko OP18-065 SR EN Super Alt Art Crew Dominance of God One Piece";
+  assert.equal(used(gunko, "Holy Knights of God Super-Alt Art", superTitle), true);
+  assert.equal(used(gunko, "Alternate Art", superTitle), false);
+  assert.ok(versionSearchTerms(gunko.versions[2], "english")[0].includes('"super parallel"'));
+  assert.deepEqual(variantTagsIn("onepiece", "Sugar (Super Rare Alternate Art)"), ["alt-art"]);
+
+  // Words our tags don't know must be in the title, and rule the sale out of the base card.
+  const [nami] = groupOnePiece([card("EB05-055", "Nami (055)", "EB05-055", 2.26), card("EB05-055", "Nami (055) (Kentaro Yabuki)", "EB05-055", 37.04)]);
+  assert.equal(used(nami, "Kentaro Yabuki", "Nami EB05-055 Kentaro Yabuki PSA 10 English"), true);
+  assert.equal(used(nami, "Kentaro Yabuki", "Nami EB05-055 PSA 10 English"), false);
+  assert.equal(used(nami, "Base", "Nami EB05-055 Kentaro Yabuki PSA 10 English"), false);
+  assert.equal(used(nami, "Base", "Nami EB05-055 PSA 10 English"), true);
+
+  // Listed premium-first: the plain card is still the base. Nothing to tell apart: left out.
+  const [linlin] = groupOnePiece([card("ST34-004", "Charlotte Linlin (SP)", "ST34-004", 44.98), card("ST34-004", "Charlotte Linlin", "ST34-004", 8.4)]);
+  assert.deepEqual([linlin.image, linlin.versions[0].label, linlin.versions[0].key], ["Charlotte Linlin.jpg", "Base", "ST34-004|ST34-004"]);
+  const [peter] = groupOnePiece([
+    card("OP13-084", "St. Shepherd Ju Peter", "OP13-084", 0.22), card("OP13-084", "St. Shepherd Ju Peter (Alternate Art)", "OP13-084_p1", 12.06), card("OP13-084", "St. Shepherd Ju Peter (Parallel)", "OP13-084", 297.59),
+  ]);
+  assert.deepEqual(peter.versions.map((v) => v.label), ["Base", "Alternate Art"]);
+
+  // The new key resolves, and a key saved before the change still opens.
+  const realFetch = globalThis.fetch;
+  const manga = card("OP01-120", "Shanks (Manga)", "OP01-120_p2", 1500, "Romance Dawn");
+  globalThis.fetch = async (url) => Response.json(String(url).includes("/sets/card/OP18-031") ? robinRows : String(url).includes("/sets/card/OP01-120") ? [manga] : []);
+  try {
+    assert.equal((await resolveVersion("onepiece", "OP18-031|OP18-031~Manga"))?.version.label, "Manga");
+    assert.equal((await resolveVersion("onepiece", "OP18-031|OP18-031"))?.version.label, "Base");
+    assert.equal((await resolveVersion("onepiece", "OP01-120|OP01-120_p2"))?.version.label, "Manga");
+  } finally { globalThis.fetch = realFetch; }
+}
+console.log("One Piece versions sharing an image id pass.");

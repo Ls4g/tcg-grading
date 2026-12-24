@@ -191,6 +191,10 @@ const POKEMON_TAGS: Array<[string, RegExp]> = [
 
 const ONE_PIECE_TAGS: Array<[string, RegExp]> = [
   ["manga", /\b(?:manga|comic)\b/i],
+  // The tier above a normal alt art: "Super Alt Art", "Super Parallel", "Super
+  // Leader Alternate Art" (sold titles, Saint Gunko OP18-065, 24 Dec 2026: $3,600
+  // in PSA 10). "Super Rare Alternate Art" is only a rarity plus an alt art.
+  ["super-alt", /\bsuper[\s-]*(?:leader[\s-]*)?(?:alt\b|alternat\w*|parallel)/i],
   ["sp", /\bSP\b|\b[Ss]pecial\s+(?:[Cc]ard|[Aa]rt|[Rr]are)\b|\bSPECIAL\s+(?:CARD|ART|RARE)\b/],
   ["wanted", /\bwanted\b/i],
   ["prb", /\bprb(?:\s*-?\s*0?\d)?\b|\bpremium\s+booster\b|\bthe\s+best\b/i],
@@ -208,7 +212,8 @@ export function variantTagsIn(game: Game, title: string): string[] {
   if (game === "pokemon" && tags.includes("1st-edition")) return tags.filter((tag) => tag !== "shadowless");
   // A Manga or SP card is also an alt art -- sellers write both.
   // Manga is the top tier; sellers sometimes also call it "SP".
-  if (game === "onepiece" && tags.includes("manga")) return tags.filter((tag) => tag !== "alt-art" && tag !== "sp");
+  if (game === "onepiece" && tags.includes("manga")) return tags.filter((tag) => tag !== "alt-art" && tag !== "sp" && tag !== "super-alt");
+  if (game === "onepiece" && tags.includes("super-alt")) return tags.filter((tag) => tag !== "alt-art");
   if (game === "onepiece" && (tags.includes("sp") || tags.includes("wanted"))) {
     return tags.filter((tag) => tag !== "alt-art");
   }

@@ -301,11 +301,16 @@ async function opRowsFor(id: string): Promise<Array<OnePieceRow & { endpoint: Op
   return lists.flat();
 }
 
-/** "Shanks (Parallel) (Manga) (Alternate Art)" -> "Manga Alternate Art" */
-function opVersionLabel(row: OnePieceRow) {
-  const bits = [...row.card_name.matchAll(/\(([^)]+)\)/g)]
+/** The version words in a card name: "Kaido (062) (Super Alternate Art)" -> ["Super Alternate Art"]. */
+function opVersionBits(row: OnePieceRow) {
+  return [...row.card_name.matchAll(/\(([^)]+)\)/g)]
     .map((m) => m[1])
     .filter((bit) => !/^\d{3}$/.test(bit) && !OP_ID.test(bit));
+}
+
+/** "Shanks (Parallel) (Manga) (Alternate Art)" -> "Manga Alternate Art" */
+function opVersionLabel(row: OnePieceRow) {
+  const bits = opVersionBits(row);
   const label = bits.length ? bits.join(" · ") : "Base";
   if (/premium booster/i.test(row.set_name)) return `${label} (${row.set_name})`;
   return row.endpoint === "promos" && !/promo/i.test(label) ? `${label} (Promo)` : label;
@@ -315,9 +320,23 @@ function opBaseName(name: string) {
   return name.replace(/\s+-\s+.*$/, "").replace(/\(.*?\)/g, "").trim();
 }
 
-/** Promo rows reuse the base image id, so they get their own key space. */
+// Labels an image id of its own ("OP18-031_p1") usually stands for.
+const PLAIN_BITS = /^(?:alternate art|parallel|reprint)$/i;
+
+/**
+ * Promo rows reuse the base image id, so they get their own key space.
+ *
+ * The image id alone doesn't name a version: the source gives several versions
+ * one id (24 Dec 2026: "Nico Robin" $1.51 and "Nico Robin (Manga)" $1,051 are
+ * both OP18-031; 70+ versions were hidden this way). So the version words are
+ * added unless they are what the id already implies. This reads the row alone,
+ * never its siblings, because a name search can return only some of them.
+ */
 function opVersionKey(row: OnePieceRow) {
-  return `${row.card_set_id}|${row.endpoint === "promos" ? "promo:" : ""}${row.card_image_id}`;
+  const bits = opVersionBits(row);
+  const implied = !bits.length || (row.card_image_id.includes("_") && bits.length === 1 && PLAIN_BITS.test(bits[0]));
+  const base = `${row.card_set_id}|${row.endpoint === "promos" ? "promo:" : ""}${row.card_image_id}`;
+  return implied || row.endpoint === "promos" ? base : `${base}~${bits.join(" ")}`;
 }
 
 const IDENTITY_STOP = new Set(["promo", "promos", "pack", "card", "cards", "set", "the", "and", "of", "vol", "version", "edition", "base", "typed", "one", "piece", "english", "japanese", "alternate", "alternative", "art", "parallel", "for", "with"]);
@@ -343,8 +362,8 @@ export function identityWordsFor(label: string, cardName: string): string[] {
  * sales. So each promo version must be named in the title, and a title that
  * names another promo version of the number is left out.
  */
-function addVersionIdentity(versions: CardVersion[], promoKeys: Set<string>, cardName: string): CardVersion[] {
-  const named = versions.map((v) => ({ key: v.key, label: v.label.replace(/\s*\(Promo\)$/, ""), words: promoKeys.has(v.key) ? identityWordsFor(v.label, cardName) : [] }));
+function addVersionIdentity(versions: CardVersion[], promoKeys: Set<string>, cardName: string, wordsByKey: Map<string, string[]>): CardVersion[] {
+  const named = versions.map((v) => ({ key: v.key, label: v.label.replace(/\s*\(Promo\)$/, ""), words: promoKeys.has(v.key) ? identityWordsFor(v.label, cardName) : wordsByKey.get(v.key) ?? [] }));
   return versions.map((version) => {
     const own = named.find((n) => n.key === version.key)!;
     const others = named.filter((n) => n.key !== version.key && n.words.length && n.words.join(" ") !== own.words.join(" "))
@@ -353,7 +372,35 @@ function addVersionIdentity(versions: CardVersion[], promoKeys: Set<string>, car
   });
 }
 
-function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
+function opTags(row: OnePieceRow) {
+  return variantTagsIn("onepiece", `${row.card_name} ${row.set_name}`);
+}
+
+/**
+ * Versions sharing an image id often differ only by words our tags don't know
+ * ("Dash Pack", "Pandaman Art", "Kentaro Yabuki"). Those words must then be in
+ * the title, or the version would be priced from the base card's sales. One
+ * with nothing to tell it apart (St. Shepherd Ju Peter: "Parallel" $298 beside
+ * "Alternate Art" $12) is left out rather than given the wrong prices.
+ */
+function separateSharedImageIds(rows: OnePieceRow[]): { list: OnePieceRow[]; wordsByKey: Map<string, string[]> } {
+  const wordsByKey = new Map<string, string[]>();
+  const regular = rows.filter((row) => row.endpoint !== "promos");
+  const dropped = new Set<OnePieceRow>();
+  for (const row of regular) {
+    const bits = opVersionBits(row);
+    if (!bits.length || !regular.some((other) => other !== row && other.card_image_id === row.card_image_id)) continue;
+    const tags = opTags(row).join();
+    const twins = regular.filter((other) => other !== row && !dropped.has(other) && opTags(other).join() === tags);
+    if (!twins.length) continue;
+    const words = identityWordsFor(bits.join(" "), opBaseName(row.card_name));
+    if (words.length) wordsByKey.set(opVersionKey(row), words);
+    else if (opVersionKey(row).includes("~")) dropped.add(row);
+  }
+  return { list: rows.filter((row) => !dropped.has(row)), wordsByKey };
+}
+
+export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
   const byCard = new Map<string, OnePieceRow[]>();
   const seen = new Set<string>();
   for (const row of rows) {
@@ -365,8 +412,10 @@ function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
     list.push(row);
     byCard.set(row.card_set_id, list);
   }
-  return [...byCard.entries()].map(([cardId, list]) => {
-    const original = list.find((row) => row.card_image_id === cardId && row.endpoint !== "promos") ?? list[0];
+  return [...byCard.entries()].map(([cardId, all]) => {
+    const { list, wordsByKey } = separateSharedImageIds(all);
+    const own = list.filter((row) => row.card_image_id === cardId && row.endpoint !== "promos");
+    const original = own.find((row) => !opVersionBits(row).length) ?? own[0] ?? list[0];
     return {
       game: "onepiece" as const,
       id: cardId,
@@ -375,16 +424,16 @@ function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
       setName: original.set_name,
       rarity: original.rarity,
       image: original.card_image,
-      versions: addVersionIdentity(list.map((row): CardVersion => ({
+      versions: addVersionIdentity([original, ...list.filter((row) => row !== original)].map((row): CardVersion => ({
         key: opVersionKey(row),
         label: opVersionLabel(row),
         // The source uses 0 for "no price", not free.
         rawMarketUsd: row.market_price ? row.market_price : null,
         // Version tags come from the name *and* the set: a Premium Booster
         // reprint is a different market from the original-set card.
-        variantTags: variantTagsIn("onepiece", `${row.card_name} ${row.set_name}`),
+        variantTags: opTags(row),
         image: row.card_image ?? null,
-      })), new Set(list.filter((row) => row.endpoint === "promos").map(opVersionKey)), opBaseName(original.card_name)),
+      })), new Set(list.filter((row) => row.endpoint === "promos").map(opVersionKey)), opBaseName(original.card_name), wordsByKey),
     };
   });
 }
@@ -428,7 +477,9 @@ export async function resolveVersion(game: Game, versionKey: string): Promise<Re
   if (!card) return null;
   const version = variant.startsWith(CUSTOM_VERSION_PREFIX)
     ? customVersion(card.id, variant.slice(CUSTOM_VERSION_PREFIX.length), game)
-    : card.versions.find((item) => item.key === versionKey);
+    : card.versions.find((item) => item.key === versionKey)
+      // Keys saved before 24 Dec 2026 had no version words after the image id.
+      ?? card.versions.find((item) => item.key.startsWith(`${versionKey}~`));
   return version ? { card, version } : null;
 }
 
@@ -446,6 +497,7 @@ export function targetFor(resolved: ResolvedVersion, language: "english" | "japa
 const TAG_SEARCH_TERMS: Record<string, string[]> = {
   "alt-art": ["parallel", "alt art", "alternate art"],
   manga: ["manga", "comic"],
+  "super-alt": ["super alt art", "super alternate art", "super parallel"],
   sp: ["SP"],
   wanted: ["wanted"],
   prb: ["premium booster", "the best"],

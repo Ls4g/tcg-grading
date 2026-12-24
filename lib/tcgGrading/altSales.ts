@@ -233,7 +233,8 @@ export type AltOutcome = { match: AltMatch | null; why: string | null; rows: Sol
  */
 export async function altSalesFor(key: string, resolved: ResolvedVersion, language: "english" | "japanese", target: CardTarget, ebayRows: SoldRow[]): Promise<AltOutcome> {
   const requests: Requests = { used: 0, left: null };
-  const matchKey = await keyFor("alt-match", `${resolved.version.key}|${language}`);
+  // One Piece "v2": versions sharing an image id got their own keys on 24 Dec 2026.
+  const matchKey = await keyFor("alt-match", `${resolved.card.game === "onepiece" ? "v2|" : ""}${resolved.version.key}|${language}`);
   try {
     const saved = await readJson<SavedMatch>(matchKey);
     let match = saved?.match ?? null;

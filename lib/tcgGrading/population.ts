@@ -81,6 +81,12 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
       const where = `${c.set ?? ""} ${c.variety ?? ""}`;
       if (!identity.length || !identity.every((word) => new RegExp(`\\b${word}`, "i").test(where))) return false;
     }
+    // Other versions named by words (Dash Pack, Pandaman Art): PSA must name this one, and not another.
+    if (card.game === "onepiece" && !promoVersion) {
+      const names = (words: string[]) => words.length > 0 && words.every((word) => new RegExp(`\\b${word}`, "i").test(text));
+      if (version.identityWords?.length && !names(version.identityWords)) return false;
+      if ((version.otherVersions ?? []).some((other) => names(other.words))) return false;
+    }
     // A promo printing is a different card, unless the card itself is from a promo set.
     if (!promoVersion && PROMO.test(text) && !PROMO.test(card.setName)) return false;
     const otherLanguage = OTHER_LANGUAGE.test(text);
@@ -98,11 +104,13 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
     const has = (pattern: RegExp) => pattern.test(where);
     if (card.game === "onepiece") {
       const isManga = has(/manga/), isAlt = has(/alternate|parallel/), isSp = has(/\bsp\b|special/), isWanted = has(/wanted/), isPrb = has(/premium booster|the best|prb/);
+      const isSuper = has(/\bsuper[\s-]*(?:leader[\s-]*)?(?:alt|parallel)/);
       if (tags.includes("manga") !== isManga) return false;
       if (tags.includes("wanted") !== isWanted) return false;
       if (tags.includes("sp") !== isSp) return false;
       if (tags.includes("prb") !== isPrb) return false;
-      if (!tags.includes("manga") && tags.includes("alt-art") !== isAlt) return false;
+      if (!tags.includes("manga") && tags.includes("super-alt") !== isSuper) return false;
+      if (!tags.includes("manga") && (tags.includes("alt-art") || tags.includes("super-alt")) !== isAlt) return false;
       return true;
     }
     const is1st = has(/1st\s+edition/), isShadowless = has(/shadowless/), isReverse = has(/reverse/);
@@ -157,7 +165,8 @@ async function compsapi<T>(path: string, params: Record<string, string>, key: st
 export async function psaPopulation(key: string, card: CardResult, version: CardVersion, language: "english" | "japanese"): Promise<{ result: PopulationResult | null; cached: boolean; query: string }> {
   const query = psaLookupQuery(card, version);
   // "v2": matcher changed 10 Dec 2026 (promos, starter decks); older cached "no match" results are retried.
-  const cacheKey = await keyFor("pop", `v2|${version.key}|${language}`);
+  // One Piece "v3": versions sharing an image id got their own keys on 24 Dec 2026.
+  const cacheKey = await keyFor("pop", `${card.game === "onepiece" ? "v3" : "v2"}|${version.key}|${language}`);
   const cached = await readJson<{ result: PopulationResult | null; fetchedAt: string }>(cacheKey);
   if (cached && Date.now() - Date.parse(cached.fetchedAt) < CACHE_DAYS * 86_400_000) return { result: cached.result, cached: true, query };
 
