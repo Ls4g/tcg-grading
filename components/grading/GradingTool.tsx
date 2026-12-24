@@ -8,7 +8,8 @@ import Dog from "@/components/brand/Dog";
 import { verdictPose } from "@/lib/dogArt";
 import ShareButton from "@/components/grading/ShareButton";
 import Hero from "@/components/grading/Hero";
-import { useEffect, useMemo, useState } from "react";
+import { useBackTrail } from "@/lib/useBackTrail";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { adviseOn, ODDS_GRADES, oddsAreUsable, outcomesFor, scenariosFor, type CostInputs, type GradeOdds, type OddsGrade } from "@/lib/tcgGrading/advice";
 import { customVersion, type CardResult, type CardVersion } from "@/lib/tcgGrading/cards";
 import { FEES_CHECKED, GRADER_GUIDES, PSA_PRICES_URL, PSA_TIERS, suggestPsaTier, waitText } from "@/lib/tcgGrading/gradingFees";
@@ -120,7 +121,13 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
   // PSA population for the selected version (CompsAPI), fetched on request.
   const [pop, setPop] = useState<{ forKey: string; loading: boolean; result: PopulationResult | null; error: string; done: boolean } | null>(null);
   const [sales, setSales] = useState<PriceResult | null>(null);
-  const [pricing, setPricing] = useState(false);
+  // Which card a price search is running for, so going back and picking another
+  // card neither shows its loading screen nor receives its prices.
+  const [pricingKey, setPricingKey] = useState("");
+  const cardKey = card ? [card.id, versionKey, language, marketId].join("|") : "";
+  const pricing = pricingKey !== "" && pricingKey === cardKey;
+  const cardKeyNow = useRef(cardKey);
+  useEffect(() => { cardKeyNow.current = cardKey; }, [cardKey]);
   const [pricingSeconds, setPricingSeconds] = useState(0);
   const [numbersOpen, setNumbersOpen] = useState(true);
   const [error, setError] = useState("");
@@ -214,7 +221,31 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
     }
   }
 
+  const view = card ? "card" : cards ? "results" : "home";
+  const snap = { game, query, cards, card, versionKey, language, marketId, customText, customOpen, sales, savedAt, rawCost, rawSource };
+  const back = useBackTrail({
+    view, snap, hold: searching,
+    blank: { view: "home", scroll: 0, snap: { ...snap, query: "", cards: null, card: null, versionKey: "", language: "english", customText: "", customOpen: false, sales: null, savedAt: null, rawCost: "", rawSource: null } },
+    restore: (to: typeof snap) => {
+      setGame(to.game); setQuery(to.query); setCards(to.cards); setCard(to.card); setVersionKey(to.versionKey);
+      setLanguage(to.language); setMarketId(to.marketId); setCustomText(to.customText); setCustomOpen(to.customOpen);
+      setSales(to.sales); setSavedAt(to.savedAt); setRawCost(to.rawCost); setRawSource(to.rawSource); setError("");
+    },
+  });
+  function backToSearch() {
+    if (back.backTo("home")) return;
+    setCard(null); setCards(null); setSales(null); setQuery(""); setError("");
+    window.scrollTo(0, 0);
+  }
+  function backToResults() {
+    if (back.backTo("results")) return;
+    setCard(null); setSales(null); setError("");
+    window.scrollTo(0, 0);
+  }
+
   function pickCard(next: CardResult, version: CardVersion | undefined = next.versions[0]) {
+    back.rememberScroll();
+    window.scrollTo(0, 0);
     setCard(next);
     setSales(null);
     setError("");
@@ -252,7 +283,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
 
   async function getPrices() {
     if (!card || !versionKey || oddsBroken) return;
-    setPricing(true); setPricingSeconds(0); setError(""); setSales(null);
+    const key = cardKey;
+    setPricingKey(key); setPricingSeconds(0); setError(""); setSales(null);
     try {
       const response = await fetch("/api/sales", {
         method: "POST",
@@ -262,9 +294,11 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       const data = await response.json();
       if (response.status === 429) setLimitText(data.error ?? "");
       if (!response.ok) throw new Error(data.error ?? "Price search failed.");
+      loadHistory();
+      // They've moved on to something else: it's waiting for them in Your checks.
+      if (cardKeyNow.current !== key) return;
       setSales(data);
       setSavedAt(null);
-      loadHistory();
       const raw = (data as PriceResult).raw;
       const rawMedian = raw?.check.ok ? raw.median : null;
       if (rawMedian != null && rawSource !== "user") {
@@ -274,9 +308,9 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       // Numbers already set: fold them away so the answer is what you see.
       if (oddsAreUsable(toOdds(oddsText)) && Object.values(gradingCost).some((v) => numberOrNull(v ?? "") != null)) setNumbersOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Price search failed.");
+      if (cardKeyNow.current === key) setError(err instanceof Error ? err.message : "Price search failed.");
     } finally {
-      setPricing(false);
+      setPricingKey((running) => running === key ? "" : running);
     }
   }
 
@@ -287,6 +321,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Couldn't open that check.");
       const result = data as PriceResult;
+      back.rememberScroll();
       setGame(result.card.game);
       setLanguage(result.language);
       setMarketId(result.market);
@@ -608,7 +643,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
       <header className={`flex items-center gap-2.5 ${card ? "mb-6" : "mb-7 sm:mb-10"}`}>
         <BrandMark size={38} />
         {card ? (
-          <h1 className="font-display text-xl font-extrabold tracking-tight max-[359px]:sr-only sm:text-2xl">Slabrador</h1>
+          <h1 className="font-display text-xl font-extrabold tracking-tight max-[359px]:sr-only sm:text-2xl"><button type="button" onClick={backToSearch}>Slabrador</button></h1>
         ) : (
           <p className="font-display text-xl font-extrabold tracking-tight max-[359px]:sr-only sm:text-2xl">Slabrador</p>
         )}
@@ -621,6 +656,10 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
 
       {!card && <Hero />}
       </div>
+
+      {card && (
+        <button type="button" onClick={cards ? backToResults : backToSearch} className={`${quiet} mb-4`}>← {cards ? "Back to results" : "Back to search"}</button>
+      )}
 
       <section className={`${card$} relative ${card ? "" : "shadow-[6px_6px_0_var(--ink)] sm:p-7"}`}>
         <div className="flex flex-wrap items-start justify-between gap-x-4">
@@ -636,8 +675,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         </div>
         <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex gap-2">
-            <button type="button" className={chip(game === "pokemon")} onClick={() => { setGame("pokemon"); setCards(null); setCard(null); setSales(null); setLanguage("english"); }}>Pokémon</button>
-            <button type="button" className={chip(game === "onepiece")} onClick={() => { setGame("onepiece"); setCards(null); setCard(null); setSales(null); }}>One Piece</button>
+            <button type="button" className={chip(game === "pokemon")} onClick={() => { if (game === "pokemon") return; setGame("pokemon"); setCards(null); setCard(null); setSales(null); setLanguage("english"); }}>Pokémon</button>
+            <button type="button" className={chip(game === "onepiece")} onClick={() => { if (game === "onepiece") return; setGame("onepiece"); setCards(null); setCard(null); setSales(null); }}>One Piece</button>
           </div>
           <input className={card ? input : `${input} !rounded-2xl !border-[var(--ink)] !px-4 !py-3.5 sm:!text-lg`} value={query} onChange={(e) => setQuery(e.target.value)}
             placeholder={game === "pokemon" ? "Name or number, e.g. Charizard 4/102" : "Name or number, e.g. OP01-120"} aria-label="Card name or number" />
@@ -747,7 +786,6 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                 <p className="font-display text-2xl font-extrabold leading-tight sm:hidden">{card.name}</p>
                 {selectedVersion && <span className="mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white sm:hidden" style={{ background: "var(--action)" }}>{selectedVersion.label}</span>}
                 <p className="mt-1 text-sm text-[var(--muted)] sm:hidden">{card.number} · {card.setName}{card.rarity ? ` · ${card.rarity}` : ""}</p>
-                <button type="button" className="mt-2 text-sm font-bold underline sm:mt-0" onClick={() => { setCard(null); setSales(null); }}>← Other results</button>
               </div>
             </div>
             <div className="min-w-0">
@@ -1351,6 +1389,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                               <button type="button" className="text-xs underline" onClick={() => {
                                 const result = (entry.row as { result: PriceResult }).result;
                                 const preset = entry.preset;
+                                back.rememberScroll();
                                 setCard(result.card); setVersionKey(result.version.key); setLanguage(result.language);
                                 setRawCost(entry.row.rawMarketUsd != null ? String(entry.row.rawMarketUsd) : "");
                                 setOddsText(Object.fromEntries(ODDS_GRADES.map((g) => [g, String(preset.odds[g])])) as Record<OddsGrade, string>);
@@ -1370,6 +1409,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
           )}
         </section>
       )}
+
+      {card && sales && !pricing && <button type="button" onClick={backToSearch} className={`${quiet} mt-6`}>Check another card</button>}
     </main>
   );
 }
