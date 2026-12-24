@@ -27,10 +27,10 @@ export default function BetaGate({ email }: { email: string | null }) {
   }
 
   return (
-    <AuthShell title="Slabrador" intro="Private beta">
-      <form onSubmit={submit} className="chunky w-full rounded-3xl bg-[var(--surface)] p-5">
+    <AuthShell intro="You're nearly in. Slabrador is in a private beta, so you need a code to start checking cards.">
+      <form onSubmit={submit} className="chunky w-full rounded-3xl bg-[var(--surface)] p-5 text-[var(--fg)] sm:p-6">
         <h2 className="text-xl font-extrabold">Enter your beta code</h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">The app is in a private beta. Enter the code you were given. Each code works on one account.</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">Enter the code you were given. Each code works on one account.</p>
         <label className="mt-4 block text-sm font-bold" htmlFor="beta-code">Beta code</label>
         <input id="beta-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABCD-EFGH" autoComplete="off" autoCapitalize="characters"
           className="mt-1 w-full rounded-xl border-2 border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-lg font-bold uppercase tracking-widest outline-none focus:border-[var(--action)]" />

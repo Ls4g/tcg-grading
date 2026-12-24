@@ -225,6 +225,9 @@ h3,
   .dog-run .hn-u, .dog-run .hf-u { transform: rotate(46deg); }
 }
 
+/* Sign-in, sign-up and beta code: the whole page in the hero's purple. */
+.band-page { background: #5b3fd9; color: #fff; }
+
 /* Home page: colour behind the header and hero, edge to edge, running on behind
    the top of the search box. border-image paints outside the box without making
    the page scroll sideways. */
@@ -236,4 +239,5 @@ h3,
 }
 @media (prefers-color-scheme: dark) {
   .hero-band { --band: #2f2170; }
+  .band-page { background: #2f2170; }
 }

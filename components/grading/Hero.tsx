@@ -3,8 +3,18 @@ import Dog from "@/components/brand/Dog";
 const POINTS = ["Every sale linked", "PSA, CGC and BGS", "Pokémon and One Piece"];
 
 /** A grade written like a slab's label, floating around the dog. */
-function Label({ text, className }: { text: string; className: string }) {
+export function Label({ text, className }: { text: string; className: string }) {
   return <span className={`font-display absolute rounded-lg border-2 border-[#1d1b3a] bg-white px-2.5 py-1 text-sm font-extrabold text-[#1d1b3a] shadow-[3px_3px_0_#1d1b3a] ${className}`}>{text}</span>;
+}
+
+/** The question the app answers, as the page heading. Size comes from className. */
+export function Headline({ className }: { className: string }) {
+  return (
+    <h1 className={`font-display font-extrabold leading-[1.02] tracking-tight ${className}`}>
+      <span className="inline-block -rotate-2 whitespace-nowrap rounded-2xl border-[3px] border-[#1d1b3a] bg-[var(--sun)] px-3 pb-1 text-[var(--sun-fg)] shadow-[5px_5px_0_#1d1b3a]">Slab it</span>
+      <span className="mt-1 block sm:mt-2">or sell it?</span>
+    </h1>
+  );
 }
 
 // Home-page hero, shown before a card is picked. It sits on the coloured band
@@ -13,10 +23,7 @@ export default function Hero() {
   return (
     <section className="grid grid-cols-[1fr_auto] items-end gap-x-3 sm:grid-cols-[1fr_300px] lg:grid-cols-[1fr_380px] sm:gap-x-8">
       <div className="col-span-2 sm:col-span-1 sm:pb-12">
-        <h1 className="font-display text-[3.25rem] font-extrabold leading-[1.02] tracking-tight sm:text-7xl lg:text-8xl">
-          <span className="inline-block -rotate-2 whitespace-nowrap rounded-2xl border-[3px] border-[#1d1b3a] bg-[var(--sun)] px-3 pb-1 text-[var(--sun-fg)] shadow-[5px_5px_0_#1d1b3a]">Slab it</span>
-          <span className="mt-1 block sm:mt-2">or sell it?</span>
-        </h1>
+        <Headline className="text-[3.25rem] sm:text-7xl lg:text-8xl" />
         <p className="mt-3 max-w-md text-base font-medium text-white/90 sm:mt-6 sm:text-xl">
           No photo guessing. Just what your card actually sells for at every grade, and whether grading pays after fees.
         </p>
@@ -35,7 +42,7 @@ export default function Hero() {
   );
 }
 
-function Points({ className }: { className: string }) {
+export function Points({ className }: { className: string }) {
   return (
     <ul className={`space-y-1.5 text-sm font-bold sm:text-base ${className}`}>
       {POINTS.map((point) => (

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import localFont from "next/font/local";
+import { CLERK_TEXT, CLERK_VARIABLES } from "@/lib/clerkLook";
 import "./globals.css";
 
 // Fonts live in the repo (Google Fonts, OFL): fetching them during the build failed deployments at random.
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up" signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/" appearance={{ variables: { colorPrimary: "#5b3fd9", borderRadius: "14px", fontFamily: "var(--font-body)" } }}>
+    <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up" signInFallbackRedirectUrl="/" signUpFallbackRedirectUrl="/" appearance={{ variables: CLERK_VARIABLES }} localization={CLERK_TEXT}>
       <html lang="en" className={`${display.variable} ${body.variable}`}>
         <body>{children}</body>
       </html>
