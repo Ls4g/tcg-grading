@@ -841,7 +841,7 @@ console.log("Alt sales pass.");
 
   // Real sold titles, 24 Dec 2026.
   const pick = (result, label) => targetFor({ card: result, version: result.versions.find((v) => v.label === label) }, "english");
-  const used = (result, label, title) => judgeListing(pick(result, label), row(title, 2500)).used;
+  const used = (result, label, title, price = 2500) => judgeListing(pick(result, label), row(title, price)).used;
   for (const title of [
     "One Piece CCG Nico Robin OP18-031 SR Foil Manga OP18 EN Beckett BGS Pristine 10",
     "ONE PIECE 2026 OP18 Manga Alternate Art Nico Robin OP18-031 EN PSA 10",
@@ -868,10 +868,10 @@ console.log("Alt sales pass.");
 
   // Words our tags don't know must be in the title, and rule the sale out of the base card.
   const [nami] = groupOnePiece([card("EB05-055", "Nami (055)", "EB05-055", 2.26), card("EB05-055", "Nami (055) (Kentaro Yabuki)", "EB05-055", 37.04)]);
-  assert.equal(used(nami, "Kentaro Yabuki", "Nami EB05-055 Kentaro Yabuki PSA 10 English"), true);
-  assert.equal(used(nami, "Kentaro Yabuki", "Nami EB05-055 PSA 10 English"), false);
-  assert.equal(used(nami, "Base", "Nami EB05-055 Kentaro Yabuki PSA 10 English"), false);
-  assert.equal(used(nami, "Base", "Nami EB05-055 PSA 10 English"), true);
+  assert.equal(used(nami, "Kentaro Yabuki", "Nami EB05-055 Kentaro Yabuki PSA 10 English", 60), true);
+  assert.equal(used(nami, "Kentaro Yabuki", "Nami EB05-055 PSA 10 English", 60), false);
+  assert.equal(used(nami, "Base", "Nami EB05-055 Kentaro Yabuki PSA 10 English", 60), false);
+  assert.equal(used(nami, "Base", "Nami EB05-055 PSA 10 English", 60), true);
 
   // Listed premium-first: the plain card is still the base. Nothing to tell apart: left out.
   const [linlin] = groupOnePiece([card("ST34-004", "Charlotte Linlin (SP)", "ST34-004", 44.98), card("ST34-004", "Charlotte Linlin", "ST34-004", 8.4)]);
@@ -892,3 +892,50 @@ console.log("Alt sales pass.");
   } finally { globalThis.fetch = realFetch; }
 }
 console.log("One Piece versions sharing an image id pass.");
+
+// ---- A pricier version sold without naming it (Saint Gunko OP18-065, 24 Dec 2026) ----
+{
+  const { groupOnePiece, targetFor } = await import("../lib/tcgGrading/cards.ts");
+  const card = (card_name, card_image_id, market_price, card_set_id = "OP18-065") =>
+    ({ card_set_id, card_name, card_image_id, market_price, set_name: "The Dominance of God", endpoint: "sets", rarity: "SR", card_image: null });
+  const [gunko] = groupOnePiece([
+    card("Saint Gunko (065)", "OP18-065", 0.41),
+    card("Saint Gunko (065) (Alternate Art)", "OP18-065_p1", 16.08),
+    card("Saint Gunko (065) (Holy Knights of God Super-Alt Art)", "OP18-065", 2451.68),
+  ]);
+  const judge = (index, title, price, extra) => judgeListing(targetFor({ card: gunko, version: gunko.versions[index] }, "english"), row(title, price, extra));
+  // Real sold titles and prices.
+  const bgs = judge(0, "SAINT GUNKO ONE PIECE OP18-065 THE DOMINANCE OF GOD 2026 ENGLISH SR 2026 BGS 10", 4067.56);
+  assert.equal(bgs.used, false);
+  assert.match(bgs.reason, /far too high for this version; likely a pricier version \(such as Holy Knights/);
+  assert.equal(judge(1, "Bandai One Piece Card Game OP18-065 Saint Gunko Alt Art Holo EN PSA 10", 5500).used, false);
+  assert.equal(judge(1, "Bandai One Piece CCG Saint Gunko OP18-065 SR Alt Art PSA 9 2026", 1925).used, false);
+  assert.equal(judge(2, "PSA 10 Saint Gunko OP18-065 SR EN Super Alt Art Crew Dominance of God One Piece", 3600).used, true);
+  // Ordinary slab prices stay, including a cheap card worth far more in a slab.
+  assert.equal(judge(0, "Saint Gunko OP18-065 PSA 10 English", 45).used, true);
+  assert.equal(judge(1, "Saint Gunko OP18-065 Alt Art PSA 10 English", 180).used, true);
+  // Alt's record gets the same check.
+  assert.equal(judge(0, "Saint Gunko", 4067.56, { source: "alt", altGrader: "BGS", altGrade: "10" }).used, false);
+  // A version we can't offer still protects the others.
+  const [peter] = groupOnePiece([
+    card("St. Shepherd Ju Peter", "OP13-084", 0.22, "OP13-084"), card("St. Shepherd Ju Peter (Alternate Art)", "OP13-084_p1", 12.06, "OP13-084"), card("St. Shepherd Ju Peter (Parallel)", "OP13-084", 297.59, "OP13-084"),
+  ]);
+  assert.deepEqual(peter.versions[1].pricier, [{ label: "Parallel", rawUsd: 297.59 }]);
+}
+console.log("Pricier-version check passes.");
+
+// ---- ACE the grading company, not Portgas D. Ace (sold titles, 24 Dec 2026) ----
+{
+  const ace = { game: "onepiece", name: "Portgas.D.Ace", number: "OP02-013", variantTags: ["alt-art"], language: "english" };
+  const verdict = judgeListing(ace, row("PSA 10 Portgas D Ace OP02-013 Alternate Art One Piece Paramount War 2023 English", 100));
+  assert.deepEqual([verdict.used, verdict.grade?.label], [true, "PSA 10"]);
+  assert.equal(judgeListing({ ...ace, variantTags: ["manga", "prb"] }, row("PORTGAS D. ACE BGS 10 PRISTINE 2024 ONE PIECE PREMIUM BOOSTER #OP02-013 MANGA ART SR", 1789.15)).grade?.label, "BGS 10");
+  assert.equal(parseGrade("Portgas D. Ace OP02-013 One Piece"), null);
+  assert.equal(judgeListing(ace, row("Portgas D. Ace OP02-013 Alternate Art English NM", 38), "raw").used, true);
+  // ACE slabs are still read, for Ace too.
+  for (const title of ["Umbreon VMAX 215/203 ACE 10", "Umbreon VMAX 215/203 ACE Gem Mint 10", "Umbreon VMAX 215/203 Gem Mint 10 ACE", "Portgas D. Ace OP02-013 ACE 10"]) {
+    assert.equal(parseGrade(title)?.label, "ACE 10", title);
+  }
+  assert.equal(parseGrade("Charizard 4/102 PSA 9 crossover from ACE 10"), null);
+}
+console.log("ACE grading vs Portgas D. Ace passes.");

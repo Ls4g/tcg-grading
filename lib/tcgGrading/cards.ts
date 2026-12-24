@@ -9,7 +9,7 @@
 // ...) becomes a `CardVersion` with its own raw price and its own variant tags,
 // so graded sales are only ever compared against the same version.
 
-import { variantTagsIn, type CardTarget, type Game } from "./listings.ts";
+import { variantTagsIn, type CardTarget, type Game, type PricierVersion } from "./listings.ts";
 
 export type CardVersion = {
   /** Stable key the client sends back: "<cardId>|<variantKey>". */
@@ -26,6 +26,8 @@ export type CardVersion = {
   identityWords?: string[];
   /** Other promo versions of the same number; a sale naming one (all its words) is that version. */
   otherVersions?: Array<{ label: string; words: string[] }>;
+  /** Versions of this card worth far more ungraded, to spot their sales here (see pricierVersionSold). */
+  pricier?: PricierVersion[];
 };
 
 export const CUSTOM_VERSION_PREFIX = "custom:";
@@ -400,8 +402,20 @@ function separateSharedImageIds(rows: OnePieceRow[]): { list: OnePieceRow[]; wor
   return { list: rows.filter((row) => !dropped.has(row)), wordsByKey };
 }
 
+const PRICIER_FACTOR = 4;
+
+/** Reads every row, so a version we can't offer (separateSharedImageIds) still protects the others. */
+function pricierThan(row: OnePieceRow, rows: OnePieceRow[]): PricierVersion[] {
+  const own = row.market_price;
+  if (!own) return [];
+  return rows.filter((other) => (other.market_price ?? 0) >= own * PRICIER_FACTOR)
+    .map((other) => ({ label: opVersionLabel(other), rawUsd: other.market_price as number }));
+}
+
 export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
   const byCard = new Map<string, OnePieceRow[]>();
+  // Before duplicates are dropped below, for the same reason.
+  const everyRow = (cardId: string) => rows.filter((row) => row.card_set_id === cardId);
   const seen = new Set<string>();
   for (const row of rows) {
     if (!row.card_set_id || !row.card_image_id) continue;
@@ -414,6 +428,7 @@ export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
   }
   return [...byCard.entries()].map(([cardId, all]) => {
     const { list, wordsByKey } = separateSharedImageIds(all);
+    const known = everyRow(cardId);
     const own = list.filter((row) => row.card_image_id === cardId && row.endpoint !== "promos");
     const original = own.find((row) => !opVersionBits(row).length) ?? own[0] ?? list[0];
     return {
@@ -433,6 +448,7 @@ export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
         // reprint is a different market from the original-set card.
         variantTags: opTags(row),
         image: row.card_image ?? null,
+        pricier: pricierThan(row, known),
       })), new Set(list.filter((row) => row.endpoint === "promos").map(opVersionKey)), opBaseName(original.card_name), wordsByKey),
     };
   });
@@ -488,7 +504,7 @@ export function targetFor(resolved: ResolvedVersion, language: "english" | "japa
   const [number, printedTotal] = card.game === "pokemon" && card.number.includes("/")
     ? [card.number.split("/")[0], Number(card.number.split("/")[1])]
     : [card.number, null];
-  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity, identityWords: version.identityWords ?? [], otherVersions: version.otherVersions ?? [] };
+  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity, identityWords: version.identityWords ?? [], otherVersions: version.otherVersions ?? [], rawUsd: version.rawMarketUsd, pricier: version.pricier ?? [] };
 }
 
 /** One eBay search covering every grader: eBay treats (a,b,c) as OR. */

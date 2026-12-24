@@ -88,6 +88,7 @@ export default function HowItWorksPage() {
               <li><strong>Best Offers:</strong> eBay hides the price paid. On eBay.com we check back for a few days and count the sale once the real price shows. Recent eBay.co.uk Best Offers stay out until they reach the sold history.</li>
               <li><strong>Same slab sold twice:</strong> when the certificate number matches, only the latest sale counts.</li>
               <li><strong>Far-off prices:</strong> with 4+ sales at a grade, anything over 3× or under a third of the middle price is left out.</li>
+              <li><strong>Pricier version, unnamed (One Piece):</strong> a sale at 50× the ungraded price or more, which fits a rarer version of the same card, is left out even if it&rsquo;s the only one.</li>
               <li>Also left out: no link, no sold price, or several cards in one listing.</li>
             </ul>}>
             <ul>

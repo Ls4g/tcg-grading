@@ -76,7 +76,12 @@ export type CardTarget = {
   identityWords?: string[];
   /** Other promo versions of this number; a title with all of one's words is that version. */
   otherVersions?: Array<{ label: string; words: string[] }>;
+  /** Ungraded US price of this version, and the versions of the card worth far more (One Piece). */
+  rawUsd?: number | null;
+  pricier?: PricierVersion[];
 };
+
+export type PricierVersion = { label: string; rawUsd: number };
 
 export type Grade = { company: Company; grade: number; label: string };
 
@@ -117,8 +122,18 @@ const COMPANY_WORDS: Record<Company, string> = {
 // "BGS 9.5 Gem Mint", "PSA Gem Mint 10", "TAG graded 9".
 const GAP = "(?:\\s*(?:pristine|perfect|gem\\s*mint|gem|mint|gm|nm|black\\s*label|gold\\s*label|graded|grade|universal|label)\\s*)*";
 
+// ACE is also Portgas D. Ace, and "Ace Spec" Pokémon cards. Live check, 24 Dec
+// 2026: all 132 readable OP02-013 slabs were rejected as "more than one grading
+// company". So ACE needs its own grade after it, or, when no other company is
+// named, a grade before it or the word grading.
+const NOT_A_NAME = "(?<!\\bD[.\\s]{1,3})(?<!\\bPortgas\\s+)";
+const ACE_THEN_GRADE = new RegExp(`${NOT_A_NAME}\\bACE(?![a-z])[\\s:#-]*${GAP}[\\s:#-]*${GRADE_NUM}(?![\\d./])`, "i");
+const ACE_ALONE = new RegExp(`${NOT_A_NAME}(?:(?<![\\d./])${GRADE_NUM}\\s*${GAP}\\s*(?:by\\s*)?\\bACE(?![a-z])|\\bACE\\s+grad)`, "i");
+
 function companiesIn(title: string): Company[] {
-  return COMPANIES.filter((company) => new RegExp(`\\b(?:${COMPANY_WORDS[company]})(?![a-z])`, "i").test(title));
+  const others = COMPANIES.filter((company) => company !== "ACE" && new RegExp(`\\b(?:${COMPANY_WORDS[company]})(?![a-z])`, "i").test(title));
+  const ace = ACE_THEN_GRADE.test(title) || (!others.length && ACE_ALONE.test(title));
+  return ace ? [...others, "ACE"] : others;
 }
 
 /** The slab in a title, or null when there isn't exactly one readable grade. */
@@ -343,6 +358,33 @@ export function altGradeOf(grader: string | null | undefined, grade: string | nu
  * the Alt card was chosen (altSales.ts), so the title rules don't apply; what
  * is checked here is the sale itself.
  */
+// Never judged too high below this multiple of the ungraded price...
+const FAR_ABOVE_RAW = 50;
+// ...counting cheap cards as at least $2: a slab costs more than the card in it.
+const RAW_FLOOR_USD = 2;
+// Black Labels and Pristines really do sell for several times a plain 10.
+const TOP_LABEL_ALLOWANCE = 3;
+
+/**
+ * A slab sold for what a much pricier version of the same card is worth, by a
+ * seller who didn't say which version it was (24 Dec 2026: "Saint Gunko
+ * OP18-065 SR BGS 10", $4,068, matched the $0.41 base card; it has a $2,452
+ * super alt art). Both must hold: 50x+ this version's ungraded price, and at
+ * least half the ungraded price of the pricier version. Works from the first
+ * sale, unlike dropPriceOutliers. One Piece only: vintage Pokémon commons
+ * genuinely reach 100x in a 10. US prices are used as they are in the UK,
+ * which only makes the check a little more lenient there.
+ */
+export function pricierVersionSold(target: CardTarget, price: number, grade: Grade | null): PricierVersion | null {
+  if (!target.rawUsd || !target.pricier?.length) return null;
+  const allowance = /Black Label|Pristine/.test(grade?.label ?? "") ? TOP_LABEL_ALLOWANCE : 1;
+  if (price < Math.max(target.rawUsd, RAW_FLOOR_USD) * FAR_ABOVE_RAW * allowance) return null;
+  const fits = target.pricier.filter((version) => price >= version.rawUsd * 0.5);
+  return fits.length ? fits.reduce((a, b) => (b.rawUsd > a.rawUsd ? b : a)) : null;
+}
+
+const pricierReason = (version: PricierVersion) => `price is far too high for this version; likely a pricier version (such as ${version.label}) that the title doesn't name`;
+
 function judgeAltRow(target: CardTarget, row: SoldRow, mode: "graded" | "raw"): ListingVerdict {
   const price = toNumber(row.soldPrice);
   const grade = altGradeOf(row.altGrader, row.altGrade);
@@ -361,6 +403,8 @@ function judgeAltRow(target: CardTarget, row: SoldRow, mode: "graded" | "raw"): 
   if (row.altSkipped) return reject(ALT_SKIPPED[row.altSkipped] ?? `Alt left it out (${row.altSkipped.toLowerCase()})`);
   if (row.altAutograph) return reject("signed copy (separate market)");
   if (!grade) return reject((row.altGrader ?? "").toLowerCase() === "raw" ? "ungraded copy" : `grade not usable (${row.altGrader ?? "?"} ${row.altGrade ?? ""})`.trim());
+  const pricier = pricierVersionSold(target, price, grade);
+  if (pricier) return reject(pricierReason(pricier));
   return { ...base, used: true, reason: "matches (Alt record of this card)" };
 }
 
@@ -447,6 +491,9 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
     ].filter(Boolean);
     return reject(`different version (${parts.join("; ")})`);
   }
+  // Raw sales have their own window around the market price (summarizeRaw).
+  const pricier = mode === "graded" ? pricierVersionSold(target, price, base.grade) : null;
+  if (pricier) return reject(pricierReason(pricier));
 
   return { ...base, used: true, reason: "matches" };
 }
