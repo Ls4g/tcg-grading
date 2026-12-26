@@ -977,3 +977,57 @@ console.log("One Piece version pictures pass.");
   for (const [name, { art }] of Object.entries(DOG_POSES)) assert.ok(!/undefined|NaN/.test(art), `${name} artwork is complete`);
 }
 console.log("Mascot poses pass.");
+
+// Card matching, from the 10-card live check (26 Dec 2026). Most titles are real sold listings.
+{
+  const { judgeListing, dropFarBelowRaw, mentionsCardNumber, placingIn, variantTagsIn } = await import("../lib/tcgGrading/listings.ts");
+  const { parsePromoSearch, soldSearchKeyword, targetFor } = await import("../lib/tcgGrading/cards.ts");
+  const row = (title, soldPrice = 100) => ({ title, soldPrice, soldCurrency: "USD", url: "https://www.ebay.com/itm/1", endedAt: "2026-12-01" });
+  const ok = (target, title, price) => judgeListing(target, row(title, price)).used;
+  const promoCard = (name, number) => ({ game: "pokemon", id: "x", name, number, setName: "SVP Black Star Promos", rarity: null, image: null, versions: [] });
+  const plainVersion = { key: "x|holofoil", label: "Holo", rawMarketUsd: 15, variantTags: [] };
+  const zardPromo = targetFor({ card: promoCard("Charizard ex", "SVP 056"), version: plainVersion }, "english");
+  assert.equal(ok(zardPromo, "Pokemon 2023 Black Star Promos #056 Charizard ex CGC MINT 9 Premium Collection"), true);
+  assert.equal(ok(zardPromo, "Charizard ex SVP056 PSA 10"), true);
+  assert.equal(ok(zardPromo, "Charizard ex 056/165 PSA 10"), false);
+  assert.equal(ok(zardPromo, "Charizard ex SVP 074 PSA 10"), false);
+  assert.equal(ok(zardPromo, "Charizard ex #056 PSA 10"), false, "a bare number needs a promo word");
+  assert.equal(ok(zardPromo, "Charizard EX XY Black Star Promo #056 PSA 10"), false, "another era's promo");
+  const seven = targetFor({ card: promoCard("Pikachu", "SVP 007"), version: plainVersion }, "english");
+  assert.equal(mentionsCardNumber(seven, "Pikachu Promo PSA 7"), false, "a grade is not a card number");
+  assert.equal(mentionsCardNumber(seven, "Pikachu Promo #007 PSA 10"), true);
+  const hatCard = promoCard("Pikachu with Grey Felt Hat", "SVP 085");
+  const hat = targetFor({ card: hatCard, version: plainVersion }, "english");
+  assert.equal(ok(hat, "2023 PIKACHU/GREY FELT HAT #085 Pokemon X Van Gogh PSA 9"), true);
+  assert.ok(soldSearchKeyword({ card: hatCard, version: plainVersion }).startsWith("Pikachu Grey Felt Hat (085,SVP085)"));
+  assert.deepEqual(parsePromoSearch("Charizard ex SVP056"), { setId: "svp", number: "056", rest: "Charizard ex" });
+  assert.equal(parsePromoSearch("charizard 4/102"), null);
+
+  const master = { game: "pokemon", name: "Umbreon", number: "059", printedTotal: 131, variantTags: ["master-ball"], language: "english" };
+  assert.equal(ok(master, "2025 Pokemon Umbreon 059/131 Prismatic Evolutions Master Ball Rev Holo PSA 10"), true);
+  assert.equal(ok({ ...master, variantTags: ["reverse-holo"] }, "2025 Pokemon Umbreon 059/131 Prismatic Evolutions Master Ball Rev Holo PSA 10"), false);
+  assert.equal(ok({ ...master, variantTags: [] }, "Umbreon 59/131 Prismatic Evolutions PSA 10"), true, "Prismatic Evolutions is not a reprint");
+  assert.deepEqual(variantTagsIn("pokemon", "Charizard 11/108 Evolutions"), ["reprint"]);
+  assert.deepEqual(variantTagsIn("pokemon", "Dark Charizard 4/82 Team Rocket Holo"), []);
+  assert.deepEqual(variantTagsIn("pokemon", "Charizard V 079/073 Champion's Path"), []);
+
+  const roger = { game: "onepiece", name: "Gol.D.Roger", number: "OP09-118", variantTags: ["manga"], language: "english", rarity: "SEC", rawUsd: 5500 };
+  const rogerGold = { ...roger, looseTags: ["foil-variant"] };
+  const gold = "Gol D Roger OP09-118 Gold Manga Alternate Art PSA 10 Gem Mint 2024 One Piece EN";
+  assert.equal(ok(roger, gold.replace("Gol D Roger", "Gol.D.Roger"), 15500), false, "gold is another version unless the card has none");
+  assert.equal(ok(rogerGold, gold, 15500), true);
+  const judged = [[gold, 15500], ["Gol.D.Roger OP09-118 Manga Rare PSA 10", 150], ["Gol.D.Roger OP09-118 Manga PSA 5", 900]].map(([t, p]) => judgeListing(rogerGold, row(t, p)));
+  assert.deepEqual(dropFarBelowRaw(judged, 5500).map((v) => v.used), [true, false, true], "only a cheap 9 or 10 is dropped");
+  assert.equal(dropFarBelowRaw(judged, null), judged);
+
+  assert.equal(placingIn("Offline Regional Finalist PSA 10"), "Finalist");
+  assert.equal(placingIn("World Championship"), null);
+  const regional = (placing) => ({ game: "onepiece", name: "Monkey.D.Luffy", number: "P-041", variantTags: ["promo"], language: "english", placing });
+  const finalist = "2024 One Piece Offline Regional Monkey D. Luffy Promo Finalist #P-041 PSA 10";
+  assert.equal(ok(regional("Finalist"), finalist), true);
+  assert.equal(ok(regional("Winner"), finalist), false);
+  assert.equal(ok(regional("Participant"), finalist), false);
+  assert.equal(ok(regional("Finalist"), finalist.replace("Finalist ", "")), false);
+  assert.equal(ok(regional("Participant"), finalist.replace("Finalist ", "")), true);
+  console.log("Promo numbers, ball foils, prize levels and far-too-cheap slabs pass.");
+}

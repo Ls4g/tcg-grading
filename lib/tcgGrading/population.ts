@@ -11,6 +11,7 @@
 // language and version; anything uncertain returns no match rather than a guess.
 
 import { keyFor, readJson, writeJson } from "../store.ts";
+import { placingIn, POKEMON_PATTERNS, variantTagsIn } from "./listings.ts";
 import type { CardResult, CardVersion } from "./cards.ts";
 import type { OddsGrade } from "./advice.ts";
 
@@ -49,7 +50,8 @@ export function psaLookupQuery(card: CardResult, version?: CardVersion): string 
     const number = /-(\d+)$/.exec(card.number)?.[1] ?? card.number;
     return `${name} ${version.identityWords.join(" ")} ${number}`.slice(0, 300);
   }
-  return `${card.setName} ${name} ${digits(card.number) ?? card.number}`.slice(0, 300);
+  const pattern = version?.variantTags.some((tag) => POKEMON_PATTERNS.includes(tag)) ? ` ${version.label}` : "";
+  return `${card.setName} ${name} ${digits(card.number) ?? card.number}${pattern}`.slice(0, 300);
 }
 
 /**
@@ -61,7 +63,7 @@ export function psaLookupQuery(card: CardResult, version?: CardVersion): string 
 export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, version: CardVersion, language: "english" | "japanese"): PsaCandidate | null {
   const number = digits(card.number);
   const nameWords = card.name.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/)
-    .filter((word) => word.length > 1 && !["ex", "gx", "v", "vmax", "vstar", "the", "of", "d"].includes(word));
+    .filter((word) => word.length > 1 && !["ex", "gx", "v", "vmax", "vstar", "the", "of", "d", "with"].includes(word));
   const tags = version.variantTags;
   const setCode = card.game === "onepiece" ? /^([A-Z]+\d+)-/i.exec(card.number)?.[1]?.toUpperCase() ?? null : null;
 
@@ -79,6 +81,7 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
     if (promoVersion) {
       const identity = version.identityWords ?? [];
       const where = `${c.set ?? ""} ${c.variety ?? ""}`;
+      if (version.placing && placingIn(where) !== version.placing) return false;
       if (!identity.length || !identity.every((word) => new RegExp(`\\b${word}`, "i").test(where))) return false;
     }
     // Other versions named by words (Dash Pack, Pandaman Art): PSA must name this one, and not another.
@@ -116,7 +119,9 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
     const is1st = has(/1st\s+edition/), isShadowless = has(/shadowless/), isReverse = has(/reverse/);
     if (tags.includes("1st-edition") !== is1st) return false;
     if (tags.includes("shadowless") !== isShadowless) return false;
-    if (tags.includes("reverse-holo") !== isReverse) return false;
+    const patterns = variantTagsIn("pokemon", where).filter((tag) => POKEMON_PATTERNS.includes(tag));
+    if (POKEMON_PATTERNS.some((tag) => tags.includes(tag) !== patterns.includes(tag))) return false;
+    if (!patterns.length && tags.includes("reverse-holo") !== isReverse) return false;
     if (tags.includes("reprint")) return false; // reprint sets have their own PSA set names
     return true;
   });

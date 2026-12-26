@@ -76,10 +76,29 @@ export type CardTarget = {
   identityWords?: string[];
   /** Other promo versions of this number; a title with all of one's words is that version. */
   otherVersions?: Array<{ label: string; words: string[] }>;
+  /** Pokémon Black Star promos: numbered without a set total, so titles say "#056" or "SVP 056". Holds the prefix ("SVP", "SWSH", or ""). */
+  promoPrefix?: string | null;
+  /** Tournament prize level, when one event pack has several (One Piece). */
+  placing?: Placing | null;
+  /** Tags a title may carry that don't make it another version of this card. */
+  looseTags?: string[];
   /** Ungraded US price of this version, and the versions of the card worth far more (One Piece). */
   rawUsd?: number | null;
   pricier?: PricierVersion[];
 };
+
+export type Placing = "Winner" | "Finalist" | "Participant";
+
+const PLACINGS: Array<[Placing, RegExp]> = [
+  ["Finalist", /\b(?:finalist|runner[\s-]*up)\b/i],
+  ["Winner", /\b(?:winner|champion)\b/i],
+  ["Participant", /\bparticipa(?:nt|tion)\b/i],
+];
+
+/** The prize level a title or card name states, or null. */
+export function placingIn(text: string): Placing | null {
+  return PLACINGS.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
+}
 
 export type PricierVersion = { label: string; rawUsd: number };
 
@@ -201,8 +220,25 @@ const POKEMON_TAGS: Array<[string, RegExp]> = [
   ["shadowless", /\bshadow\s*less\b/i],
   ["reverse-holo", /\b(?:reverse|rev)\s*holo\b|\brh\b/i],
   // Reprints that keep the original number.
-  ["reprint", /\b(?:celebrations?|classic\s+collection|anniversary|25th|30th|evolutions|reprint|first\s+partner)\b/i],
+  // "Prismatic Evolutions" is a new set, not the 2016 Evolutions reprints.
+  ["reprint", /\b(?:celebrations?|classic\s+collection|anniversary|25th|30th|(?<!prismatic\s)evolutions|reprint|first\s+partner)\b/i],
+  // Parallel foils of modern sets, worth many times the plain card.
+  ["master-ball", /\bmaster\s*ball\b/i],
+  ["poke-ball", /\bpok[eé]\s*ball\b/i],
+  ["friend-ball", /\bfriend\s*ball\b/i],
+  ["love-ball", /\blove\s*ball\b/i],
+  ["quick-ball", /\bquick\s*ball\b/i],
+  ["dusk-ball", /\bdusk\s*ball\b/i],
+  ["energy-pattern", /\benergy\s+(?:symbol|pattern)\b/i],
+  // Not "Team Rocket Holo": that is every holo in the 2000 Team Rocket set.
+  ["rocket-pattern", /\brocket\s+(?:pattern|reverse)\b/i],
+  // Event copies: the same number, but a staff or prize stamp makes it a different market
+  // (26 Dec 2026, Champions Festival SM78 in PSA 8: Staff $381, Champion $10,000).
+  ["staff", /\bstaff\b/i],
+  ["prize", /\bchampion\b(?!['’]s)|\bfinalist\b|\btop\s+(?:4|8|16|32|64|four|eight|sixteen|thirty[\s-]*two)\b/i],
 ];
+/** Pokémon parallel foils. Sellers also call them "reverse holo". */
+export const POKEMON_PATTERNS = ["master-ball", "poke-ball", "friend-ball", "love-ball", "quick-ball", "dusk-ball", "energy-pattern", "rocket-pattern"];
 
 const ONE_PIECE_TAGS: Array<[string, RegExp]> = [
   ["manga", /\b(?:manga|comic)\b/i],
@@ -224,6 +260,7 @@ export function variantTagsIn(game: Game, title: string): string[] {
   const families = game === "pokemon" ? POKEMON_TAGS : ONE_PIECE_TAGS;
   const tags = families.filter(([, pattern]) => pattern.test(title)).map(([tag]) => tag);
   // Every Base Set 1st Edition is also shadowless; sellers often say both.
+  if (game === "pokemon" && tags.some((tag) => POKEMON_PATTERNS.includes(tag))) return tags.filter((tag) => tag !== "reverse-holo");
   if (game === "pokemon" && tags.includes("1st-edition")) return tags.filter((tag) => tag !== "shadowless");
   // A Manga or SP card is also an alt art -- sellers write both.
   // Manga is the top tier; sellers sometimes also call it "SP".
@@ -248,6 +285,7 @@ export function mentionsCardNumber(target: CardTarget, title: string): boolean {
     // OP01-120, OP1-120, OP01 120, OP01 #120, OP01-#120
     return new RegExp(`\\b${prefix}\\s*0*${Number(setNo)}\\s*[-#\\s]*\\s*#?0*${Number(cardNo)}\\b`, "i").test(title);
   }
+  if (target.promoPrefix != null) return mentionsPromoNumber(target, title);
   const numeric = /^\d+$/.test(target.number);
   if (numeric && target.printedTotal) {
     return new RegExp(`(?<![\\d])0*${Number(target.number)}\\s*/\\s*0*${target.printedTotal}(?![\\d])`).test(title);
@@ -256,13 +294,42 @@ export function mentionsCardNumber(target: CardTarget, title: string): boolean {
   return new RegExp(`\\b${escapeRegExp(target.number)}\\b`, "i").test(title);
 }
 
+const PROMO_WORDS = /\b(?:promos?|promotional|svp|mep|black\s*star|bsp)\b/i;
+
+// Every era has its own promos numbered from 1, so "#050" in a Sword & Shield title isn't SVP 050.
+const PROMO_ERAS: Record<string, RegExp> = {
+  SVP: /\b(?:svp?|scarlet)\b/i,
+  MEP: /\b(?:mep|mega\s+evolution)\b/i,
+  SWSH: /\b(?:swsh|sword)\b/i,
+  SM: /\bsm\b|\bsun\s*(?:&|and)\s*moon\b/i,
+  XY: /\bxy\b/i,
+  BW: /\bbw\b|\bblack\s*(?:&|and)\s*white\b/i,
+};
+
+/**
+ * Black Star promos have no set total, and slabs print only "#056" (26 Dec
+ * 2026: all 240 Charizard ex SVP 056 sales were refused for not saying 56/225).
+ * With its prefix the number is enough. Alone it could be another set's card,
+ * so the title must also say promo, unless the name is long enough to be unique.
+ */
+function mentionsPromoNumber(target: CardTarget, title: string): boolean {
+  const number = Number(target.number);
+  if (target.promoPrefix && new RegExp(`\\b${target.promoPrefix}\\s*(?:EN)?\\s*[-#]?\\s*0*${number}(?!\\d)`, "i").test(title)) return true;
+  // A small number on its own is more likely the grade, so it needs a "#" or its zeros.
+  const alone = number > 10 ? `#?\\s?0*${number}` : `(?:#\\s?0*|0+)${number}`;
+  if (!new RegExp(`(?<![\\d./#-])${alone}(?!\\d|\\.\\d|\\s*/\\s*\\d)`).test(title)) return false;
+  const eras = Object.keys(PROMO_ERAS).filter((era) => PROMO_ERAS[era].test(title));
+  if (eras.length && !eras.includes(target.promoPrefix ?? "")) return false;
+  return PROMO_WORDS.test(title) || nameWords(target.name).length >= 3;
+}
+
 export function nameWords(name: string) {
   return name
     .replace(/\(.*?\)/g, " ")
     .replace(/\s+-\s+.*$/, " ")
     .split(/[^\p{L}\p{N}']+/u)
     .map((word) => word.replace(/['’]s$/i, "").toLowerCase())
-    .filter((word) => word.length > 1 && !["ex", "gx", "v", "vmax", "vstar"].includes(word));
+    .filter((word) => word.length > 1 && !["ex", "gx", "v", "vmax", "vstar", "with"].includes(word));
 }
 
 function toNumber(value: string | number | null | undefined) {
@@ -459,7 +526,7 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
   }
 
   const words = nameWords(target.name);
-  const lower = title.toLowerCase();
+  const lower = title.toLowerCase().replace(/\bgray\b/g, "grey");
   if (words.length && !words.every((word) => lower.includes(word))) return reject("card name doesn't match");
   if (!mentionsCardNumber(target, title)) return reject(`doesn't show card number ${target.number}`);
   const unmentioned = (target.mustMention ?? []).filter((word) => !lower.includes(word));
@@ -474,6 +541,15 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
     return reject(`doesn't name this version (needs "${identity.join('" and "')}"${identity.length > 2 ? ", at least 2" : ""})`);
   }
 
+  // An event pack's Winner, Finalist and Participant copies are worth very different
+  // amounts. A title that names none is taken as the ordinary (Participant) one.
+  if (target.placing) {
+    const named = placingIn(title);
+    if (named ? named !== target.placing : target.placing !== "Participant") {
+      return reject(named ? `different prize level (listing says ${named})` : `doesn't say ${target.placing}, so it may be a cheaper prize level`);
+    }
+  }
+
   if (OTHER_LANGUAGES.test(title)) return reject("different language");
   const isJapanese = JAPANESE.test(title) && !ENGLISH.test(title);
   if (target.language === "english" && isJapanese) return reject("Japanese copy");
@@ -481,7 +557,9 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
 
   const tags = variantTagsIn(target.game, title);
   const missing = target.variantTags.filter((tag) => !tags.includes(tag) && !ONE_WAY_TAGS.has(tag));
-  const extra = tags.filter((tag) => !target.variantTags.includes(tag));
+  // A trainer card called "Master Ball" isn't a Master Ball foil.
+  const inName = target.game === "pokemon" ? variantTagsIn("pokemon", target.name) : [];
+  const extra = tags.filter((tag) => !target.variantTags.includes(tag) && !target.looseTags?.includes(tag) && !inName.includes(tag));
   const otherSet = target.game === "onepiece" ? otherSetCode(target, title) : null;
   if (otherSet) return reject(`different version (listing names set ${otherSet}, a reprint or promo set)`);
   if (missing.length || extra.length) {
@@ -513,6 +591,27 @@ export function dropRepeatSlabs(verdicts: ListingVerdict[]): ListingVerdict[] {
     if (!verdict.used || !verdict.cert || latest.get(verdict.cert) === verdict) return verdict;
     return { ...verdict, used: false, reason: `same slab (cert ${verdict.cert}) sold again later; counted once` };
   });
+}
+
+const HIGH_GRADE = 9;
+const FAR_BELOW_RAW = 0.25;
+const FAR_BELOW_MIN_RAW_USD = 100;
+
+/**
+ * A PSA 9 or 10 that sold for a fraction of the ungraded price is a fake slab
+ * or another card (26 Dec 2026: Roger OP09-118 Manga, $5,500 ungraded and
+ * $15,500 in PSA 10, had a "PSA 10" at $150). Works from the first sale, unlike
+ * dropPriceOutliers. If most sales are that cheap, it's the ungraded price that
+ * is wrong, so nothing is dropped. Sales from checked records are trusted.
+ */
+export function dropFarBelowRaw(verdicts: ListingVerdict[], rawUsd: number | null | undefined, currency = "USD"): ListingVerdict[] {
+  if (!rawUsd || rawUsd < FAR_BELOW_MIN_RAW_USD) return verdicts;
+  // Pounds are worth more, so a pound price needs a lower bar.
+  const floor = rawUsd * FAR_BELOW_RAW * (currency.toUpperCase() === "USD" ? 1 : 0.75);
+  const high = verdicts.filter((v) => v.used && v.grade && v.grade.grade >= HIGH_GRADE && v.price !== null);
+  const cheap = new Set(high.filter((v) => (v.price as number) < floor && v.source !== "Alt" && !(v.venue && CHECKED_VENUES.test(v.venue))));
+  if (cheap.size >= 5 && cheap.size > high.length / 2) return verdicts;
+  return verdicts.map((v) => cheap.has(v) ? { ...v, used: false, reason: "price is far below even an ungraded copy; likely a fake slab or a different version" } : v);
 }
 
 /**

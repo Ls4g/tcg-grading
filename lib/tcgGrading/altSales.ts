@@ -21,7 +21,7 @@
 
 import { keyFor, readJson, writeJson } from "../store.ts";
 import type { ResolvedVersion } from "./cards.ts";
-import { ENGLISH, JAPANESE, judgeListing, nameWords, OTHER_LANGUAGES, variantTagsIn, type CardTarget, type SoldRow } from "./listings.ts";
+import { ENGLISH, JAPANESE, judgeListing, nameWords, OTHER_LANGUAGES, placingIn, variantTagsIn, type CardTarget, type SoldRow } from "./listings.ts";
 
 const ALT_API = "https://api.compsniper.com/v1/alt";
 /** Sales per card are refreshed at most this often (1 request each time). */
@@ -56,10 +56,15 @@ type SavedSales = { assetId: string; sales: AltSale[]; fetchedAt: string };
 /** Other languages Alt lists that our general list doesn't name. */
 const MORE_LANGUAGES = /\b(?:dutch|russian|polish|indonesian|thai|korean|chinese)\b/i;
 
+/** Alt numbers cards without the set total, leading zeros or the SVP prefix. */
+function numberOnAlt(card: ResolvedVersion["card"]) {
+  return card.game === "pokemon" ? card.number.split("/")[0].replace(/^(?:SVP|MEP) /, "").replace(/^0+(?=\d)/, "") : card.number;
+}
+
 export function altSearchKeyword(resolved: ResolvedVersion, language: "english" | "japanese") {
   const { card } = resolved;
   const name = card.name.replace(/\./g, " ").replace(/\s+/g, " ").trim();
-  const number = card.game === "pokemon" ? card.number.split("/")[0] : card.number;
+  const number = numberOnAlt(card);
   const parts = [name, number];
   if (card.game === "pokemon") parts.push(card.setName);
   if (language === "japanese") parts.push("Japanese");
@@ -68,7 +73,7 @@ export function altSearchKeyword(resolved: ResolvedVersion, language: "english" 
 
 function sameNumber(resolved: ResolvedVersion, altNumber: string | null | undefined) {
   if (!altNumber) return false;
-  const ours = resolved.card.game === "pokemon" ? resolved.card.number.split("/")[0] : resolved.card.number;
+  const ours = numberOnAlt(resolved.card);
   const norm = (n: string) => n.trim().toUpperCase().replace(/^0+(?=\d)/, "");
   return norm(ours) === norm(altNumber);
 }
@@ -101,8 +106,9 @@ export function altCandidates(cards: AltCard[], resolved: ResolvedVersion, langu
     // Alt writes "Promotional Cards", which the listing tag doesn't read.
     if (/\bpromotional\b/i.test(text) && !tags.includes("promo")) tags.push("promo");
     const missing = version.variantTags.filter((t) => !tags.includes(t) && t !== "promo");
-    const extra = tags.filter((t) => !version.variantTags.includes(t));
+    const extra = tags.filter((t) => !version.variantTags.includes(t) && !version.looseTags?.includes(t));
     if (missing.length || extra.length) return no(`different version (${[...extra.map((t) => `is ${t}`), ...missing.map((t) => `isn't ${t}`)].join(", ")})`);
+    if (version.placing && placingIn(text) !== version.placing) return no(`not marked ${version.placing}`);
     const hasWord = (w: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(text);
     const other = (version.otherVersions ?? []).find((v) => v.words.length && v.words.every(hasWord));
     if (other) return no(`names another version (${other.label})`);

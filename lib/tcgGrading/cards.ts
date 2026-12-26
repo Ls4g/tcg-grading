@@ -9,8 +9,8 @@
 // ...) becomes a `CardVersion` with its own raw price and its own variant tags,
 // so graded sales are only ever compared against the same version.
 
-import { variantTagsIn, type CardTarget, type Game, type PricierVersion } from "./listings.ts";
-import { NO_PICTURE, versionPicture } from "./onePieceImages.ts";
+import { placingIn, POKEMON_PATTERNS, variantTagsIn, type CardTarget, type Game, type Placing, type PricierVersion } from "./listings.ts";
+import { NO_PICTURE, patternPrints, tcgplayerPicture, versionPicture } from "./onePieceImages.ts";
 
 export type CardVersion = {
   /** Stable key the client sends back: "<cardId>|<variantKey>". */
@@ -29,6 +29,10 @@ export type CardVersion = {
   otherVersions?: Array<{ label: string; words: string[] }>;
   /** Versions of this card worth far more ungraded, to spot their sales here (see pricierVersionSold). */
   pricier?: PricierVersion[];
+  /** Tournament prize level, when the version is one of several. */
+  placing?: Placing;
+  /** Tags sellers add to this version that don't make it another one (see looseTagsFor). */
+  looseTags?: string[];
 };
 
 export const CUSTOM_VERSION_PREFIX = "custom:";
@@ -164,12 +168,27 @@ function pokemonVersions(card: PokemonCard): CardVersion[] {
   return versions;
 }
 
+const NUMBERED_PROMOS = /black star promos/i;
+const PROMO_SET_PREFIX: Record<string, string> = { svp: "SVP", mep: "MEP" };
+
+/**
+ * The number as it's printed on the card, because that is what sellers copy:
+ * "059/131" since Sword & Shield, "4/102" before, "SVP 056" for promos.
+ */
+function printedNumber(card: PokemonCard) {
+  if (!/^\d+$/.test(card.number)) return card.number;
+  const padded = /^(?:swsh|sv|me)/.test(card.set.id) ? card.number.padStart(3, "0") : card.number;
+  if (PROMO_SET_PREFIX[card.set.id]) return `${PROMO_SET_PREFIX[card.set.id]} ${padded}`;
+  if (NUMBERED_PROMOS.test(card.set.name)) return card.number;
+  return card.set.printedTotal ? `${padded}/${card.set.printedTotal}` : padded;
+}
+
 function toPokemonResult(card: PokemonCard): CardResult {
   return {
     game: "pokemon",
     id: card.id,
     name: card.name,
-    number: card.set.printedTotal && /^\d+$/.test(card.number) ? `${card.number}/${card.set.printedTotal}` : card.number,
+    number: printedNumber(card),
     setName: card.set.name,
     rarity: card.rarity ?? null,
     image: card.images?.small ?? null,
@@ -200,9 +219,11 @@ function displayNumber(localId: string) {
 
 export function tcgdexToPokemonCard(card: TcgdexCard): PokemonCard {
   const prices: Record<string, PokemonPrice> = {};
+  let productId: number | null = null;
   for (const [key, value] of Object.entries(card.pricing?.tcgplayer ?? {})) {
     if (key === "unit" || key === "updated" || !value || typeof value !== "object") continue;
     const row = value as { marketPrice?: number | null; midPrice?: number | null };
+    productId ??= (value as { productId?: number }).productId ?? null;
     prices[camelPrintKey(key)] = { market: row.marketPrice || null, mid: row.midPrice || null };
   }
   return {
@@ -211,7 +232,7 @@ export function tcgdexToPokemonCard(card: TcgdexCard): PokemonCard {
     number: displayNumber(card.localId),
     rarity: card.rarity,
     set: { id: card.set.id, name: card.set.name, printedTotal: card.set.cardCount?.official },
-    images: card.image ? { small: `${card.image}/low.webp`, large: `${card.image}/high.webp` } : undefined,
+    images: !card.image && productId ? { small: tcgplayerPicture(productId) } : card.image ? { small: `${card.image}/low.webp`, large: `${card.image}/high.webp` } : undefined,
     tcgplayer: { prices },
     prints: card.variants,
   };
@@ -241,7 +262,46 @@ const sameNumber = (a: string, b: string) => displayNumber(a).toLowerCase() === 
 const setOfCard = (brief: TcgdexBrief) => brief.id.slice(0, brief.id.length - brief.localId.length - 1);
 const SEARCH_LIMIT = 30;
 
+/** "Charizard SVP 056", "svp056", "085/SVP" -> the promo set, its number, and the rest of the text. */
+export function parsePromoSearch(input: string): { setId: string; number: string; rest: string } | null {
+  const match = /\b(svp|mep)\s*(?:en)?\s*#?\s*(\d{1,3})\b/i.exec(input) ?? /\b(\d{1,3})\s*\/?\s*(svp|mep)\b/i.exec(input);
+  if (!match) return null;
+  const [setId, number] = /^\d/.test(match[1]) ? [match[2], match[1]] : [match[1], match[2]];
+  return { setId: setId.toLowerCase(), number, rest: input.replace(match[0], " ").trim() };
+}
+
 export async function searchPokemon(input: string): Promise<CardResult[]> {
+  const promo = parsePromoSearch(input);
+  if (promo) {
+    const set = await getJson<{ cards?: TcgdexBrief[] }>(`${TCGDEX_API}/sets/${promo.setId}`);
+    const hits = (set.cards ?? []).filter((b) => sameNumber(b.localId, promo.number));
+    return (await Promise.all(hits.map((b) => getPokemonCard(b.id)))).filter((c): c is CardResult => c !== null);
+  }
+  const plain = await findPokemon(input);
+  if (plain.length) return plain;
+  // Nothing by that exact name: it may also say which set or version is wanted
+  // ("Umbreon Prismatic Evolutions", "Charizard ex promo", "Gengar 1st edition").
+  const sets = await getJson<TcgdexSet[]>(`${TCGDEX_API}/sets`);
+  const lower = input.toLowerCase();
+  const named = sets.filter((s) => s.name.length > 2 && new RegExp(`(?:^|\\s)${s.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s|$)`).test(lower))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  const wantsPromo = /\bpromos?\b/i.test(input);
+  const tags = variantTagsIn("pokemon", input);
+  const rest = (named ? lower.replace(named.name.toLowerCase(), " ") : lower).replace(POKEMON_VERSION_WORDS, " ").replace(/\s+/g, " ").trim();
+  if (rest.length < 2 || rest === lower) return [];
+  const cards = await findPokemon(rest, (setId, setName) => (!named || setId === named.id) && (!wantsPromo || /promo/i.test(setName)));
+  return wantedFirst(cards, (v) => tags.length > 0 && tags.every((tag) => v.variantTags.includes(tag)));
+}
+
+const POKEMON_VERSION_WORDS = /\b(?:promos?|reverse(?:\s+holo)?|holo|1st\s+ed(?:ition)?|first\s+edition|shadowless|(?:master|pok[eé]|friend|love|quick|dusk)\s*ball|pattern)\b/gi;
+
+/** Cards that have the wanted version, with it first. Every card when none does. */
+function wantedFirst(cards: CardResult[], wanted: (version: CardVersion) => boolean): CardResult[] {
+  const hits = cards.filter((card) => card.versions.some(wanted));
+  return hits.length ? hits.map((card) => ({ ...card, versions: [...card.versions.filter(wanted), ...card.versions.filter((v) => !wanted(v))] })) : cards;
+}
+
+async function findPokemon(input: string, inSet: (setId: string, setName: string) => boolean = () => true): Promise<CardResult[]> {
   const { name, number, printedTotal } = parsePokemonSearch(input);
   if (!name && !number) return [];
   const sets = await getJson<TcgdexSet[]>(`${TCGDEX_API}/sets`);
@@ -260,6 +320,7 @@ export async function searchPokemon(input: string): Promise<CardResult[]> {
       getJson<{ cards?: TcgdexBrief[] }>(`${TCGDEX_API}/sets/${encodeURIComponent(s.id)}`).then((d) => d.cards ?? []).catch(() => [])));
     briefs = lists.flat().filter((b) => sameNumber(b.localId, number as string));
   }
+  briefs = briefs.filter((b) => inSet(setOfCard(b), sets.find((s) => s.id === setOfCard(b))?.name ?? ""));
   // Newest sets first; the sets list is in release order.
   briefs.sort((a, b) => (order.get(setOfCard(b)) ?? -1) - (order.get(setOfCard(a)) ?? -1));
   const cards = await Promise.all(briefs.slice(0, SEARCH_LIMIT).map((b) => getPokemonCard(b.id).catch(() => null)));
@@ -272,7 +333,22 @@ async function getPokemonCard(id: string): Promise<CardResult | null> {
     if (/HTTP 404/.test(error.message)) return null;
     throw error;
   });
-  return card?.set ? toPokemonResult(tcgdexToPokemonCard(card)) : null;
+  return card?.set ? withPatterns(toPokemonResult(tcgdexToPokemonCard(card)), card) : null;
+}
+
+// Ball and energy foils began with Prismatic Evolutions; earlier sets aren't looked up.
+const PATTERN_SETS = /^(?:sv08\.5|sv09|sv1\d|me\d)/;
+
+async function withPatterns(result: CardResult, card: TcgdexCard): Promise<CardResult> {
+  if (!PATTERN_SETS.test(card.set.id) || !/^\d+$/.test(card.localId)) return result;
+  const prints = await patternPrints(card.set.name, displayNumber(card.localId)).catch(() => []);
+  return { ...result, versions: [...result.versions, ...prints.map((print): CardVersion => ({
+    key: `${card.id}|pattern:${print.pattern}`,
+    label: print.pattern.replace("Poke", "Poké"),
+    rawMarketUsd: print.marketUsd,
+    variantTags: variantTagsIn("pokemon", `${print.pattern} Pattern`).filter((tag) => POKEMON_PATTERNS.includes(tag)),
+    image: tcgplayerPicture(print.productId),
+  }))] };
 }
 
 // ---------- One Piece ----------
@@ -314,13 +390,19 @@ function opVersionBits(row: OnePieceRow) {
 /** "Shanks (Parallel) (Manga) (Alternate Art)" -> "Manga Alternate Art" */
 function opVersionLabel(row: OnePieceRow) {
   const bits = opVersionBits(row);
-  const label = bits.length ? bits.join(" · ") : "Base";
+  const placing = opPlacing(row);
+  const label = [bits.length ? bits.join(" · ") : "Base", ...(placing ? [placing] : [])].join(" · ");
   if (/premium booster/i.test(row.set_name)) return `${label} (${row.set_name})`;
   return row.endpoint === "promos" && !/promo/i.test(label) ? `${label} (Promo)` : label;
 }
 
+/** "[Finalist]" in a promo's name: the prize level, which our labels used to drop. */
+function opPlacing(row: OnePieceRow): string | null {
+  return /\[(Winner|Finalist|Participant|2nd Place|3rd Place|Serial Number)\]/i.exec(row.card_name)?.[1] ?? null;
+}
+
 function opBaseName(name: string) {
-  return name.replace(/\s+-\s+.*$/, "").replace(/\(.*?\)/g, "").trim();
+  return name.replace(/\s+-\s+.*$/, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/\s+/g, " ").trim();
 }
 
 // Labels an image id of its own ("OP18-031_p1") usually stands for.
@@ -365,8 +447,41 @@ export function identityWordsFor(label: string, cardName: string): string[] {
  * sales. So each promo version must be named in the title, and a title that
  * names another promo version of the number is left out.
  */
+const PLACING_IN_LABEL = / · (?:Winner|Finalist|Participant|2nd Place|3rd Place|Serial Number)(?= \(|$)/;
+
+/**
+ * The same kind of version printed in two sets gets one label from the source:
+ * Nami OP01-016 has an "SP" from Awakening of the New Era ($492) and one from
+ * Heroines Vol. 2 ($236). Each is labelled with its set. Sellers of the first
+ * print rarely name the set, so only the later ones must be named in a title.
+ */
+function nameTwins(rows: OnePieceRow[], wordsByKey: Map<string, string[]>): Map<string, string> {
+  const labels = new Map<string, string>();
+  const regular = rows.filter((row) => row.endpoint !== "promos" && !wordsByKey.has(opVersionKey(row)));
+  for (const row of regular) {
+    const twins = regular.filter((other) => opVersionLabel(other) === opVersionLabel(row));
+    if (twins.length < 2 || new Set(twins.map((t) => t.set_name)).size !== twins.length) continue;
+    labels.set(opVersionKey(row), `${opVersionLabel(row)} (${row.set_name})`);
+    const words = identityWordsFor(row.set_name, opBaseName(row.card_name)).filter((word) => !SET_STOP.has(word));
+    if (words.length && row !== twins[0]) wordsByKey.set(opVersionKey(row), words);
+  }
+  return labels;
+}
+const SET_STOP = new Set(["extra", "booster", "starter", "deck", "collection", "new"]);
+
+/**
+ * "Gold Manga", "SP Textured Foil": how sellers describe the top versions, not
+ * other ones (26 Dec 2026: every real Roger Manga sale, $15,500, was refused for
+ * saying "Gold"). Unless the card does have such a version as well.
+ */
+function looseTagsFor(tags: string[], all: string[][]): string[] {
+  if (!tags.some((tag) => ["manga", "sp", "super-alt"].includes(tag)) || tags.includes("foil-variant")) return [];
+  const foilTwin = all.some((other) => other.includes("foil-variant") && tags.every((tag) => other.includes(tag)));
+  return foilTwin ? [] : ["foil-variant"];
+}
+
 function addVersionIdentity(versions: CardVersion[], promoKeys: Set<string>, cardName: string, wordsByKey: Map<string, string[]>): CardVersion[] {
-  const named = versions.map((v) => ({ key: v.key, label: v.label.replace(/\s*\(Promo\)$/, ""), words: promoKeys.has(v.key) ? identityWordsFor(v.label, cardName) : wordsByKey.get(v.key) ?? [] }));
+  const named = versions.map((v) => ({ key: v.key, label: v.label.replace(/\s*\(Promo\)$/, ""), words: promoKeys.has(v.key) ? identityWordsFor(v.label.replace(PLACING_IN_LABEL, ""), cardName) : wordsByKey.get(v.key) ?? [] }));
   return versions.map((version) => {
     const own = named.find((n) => n.key === version.key)!;
     const others = named.filter((n) => n.key !== version.key && n.words.length && n.words.join(" ") !== own.words.join(" "))
@@ -447,6 +562,8 @@ export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
   }
   return [...byCard.entries()].map(([cardId, all]) => {
     const { list, wordsByKey } = separateSharedImageIds(all);
+    const twinLabels = nameTwins(list, wordsByKey);
+    const allTags = list.map(opTags);
     const known = everyRow(cardId);
     const own = list.filter((row) => row.card_image_id === cardId && row.endpoint !== "promos");
     const original = own.find((row) => !opVersionBits(row).length) ?? own[0] ?? list[0];
@@ -460,7 +577,7 @@ export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
       image: original.card_image,
       versions: addVersionIdentity([original, ...list.filter((row) => row !== original)].map((row): CardVersion => ({
         key: opVersionKey(row),
-        label: opVersionLabel(row),
+        label: twinLabels.get(opVersionKey(row)) ?? opVersionLabel(row),
         // The source uses 0 for "no price", not free.
         rawMarketUsd: row.market_price ? row.market_price : null,
         // Version tags come from the name *and* the set: a Premium Booster
@@ -468,6 +585,8 @@ export function groupOnePiece(rows: OnePieceRow[]): CardResult[] {
         variantTags: opTags(row),
         image: row.card_image ?? null,
         pricier: pricierThan(row, known),
+        ...(opPlacing(row) && placingIn(opPlacing(row)!) ? { placing: placingIn(opPlacing(row)!)! } : {}),
+        ...(looseTagsFor(opTags(row), allTags).length ? { looseTags: looseTagsFor(opTags(row), allTags) } : {}),
       })), new Set(list.filter((row) => row.endpoint === "promos").map(opVersionKey)), opBaseName(original.card_name), wordsByKey),
     };
   });
@@ -479,13 +598,25 @@ export async function searchOnePiece(input: string): Promise<CardResult[]> {
   if (idMatch) return groupOnePiece(await withOwnPictures(await opRowsFor(idMatch[1].toUpperCase())));
   const name = trimmed.replace(/[^\p{L}\p{N}\s.'-]/gu, " ").trim();
   if (name.length < 2) return [];
+  const plain = await findOnePiece(name);
+  if (plain.length) return plain;
+  // "Nami SP", "Luffy manga", "Zoro promo": the card's name plus the version wanted.
+  const rest = name.replace(OP_VERSION_WORDS, " ").replace(/\s+/g, " ").trim();
+  if (rest.length < 2 || rest === name) return [];
+  const tags = variantTagsIn("onepiece", name).filter((tag) => tag !== "foil-variant");
+  return wantedFirst(await findOnePiece(rest, 400), (v) => tags.length > 0 && tags.every((tag) => v.variantTags.includes(tag))).slice(0, 40);
+}
+
+const OP_VERSION_WORDS = /\b(?:super\s+)?(?:alt(?:ernate|ernative)?\s*art|parallel|manga|comic|sp|special\s+(?:card|art|rare)|wanted(?:\s+poster)?|promos?|gold|rare|aa)\b/gi;
+
+async function findOnePiece(name: string, limit = 40): Promise<CardResult[]> {
   const results = await Promise.all(
     OP_ENDPOINTS.map(async (endpoint) => {
       const rows = await getJson<OnePieceRow[]>(`${OPTCG_API}/${endpoint}/filtered/?card_name=${encodeURIComponent(name)}`).catch(() => [] as OnePieceRow[]);
       return Array.isArray(rows) ? rows.map((row) => ({ ...row, endpoint })) : [];
     }),
   );
-  return groupOnePiece(await withOwnPictures(results.flat())).slice(0, 40);
+  return groupOnePiece(await withOwnPictures(results.flat())).slice(0, limit);
 }
 
 async function getOnePieceCard(cardId: string): Promise<CardResult | null> {
@@ -520,11 +651,35 @@ export async function resolveVersion(game: Game, versionKey: string): Promise<Re
 
 export function targetFor(resolved: ResolvedVersion, language: "english" | "japanese", currency = "USD"): CardTarget {
   const { card, version } = resolved;
-  const [number, printedTotal] = card.game === "pokemon" && card.number.includes("/")
+  const promo = promoNumber(card);
+  const [number, printedTotal] = promo ? [promo.number, null] : card.game === "pokemon" && card.number.includes("/")
     ? [card.number.split("/")[0], Number(card.number.split("/")[1])]
     : [card.number, null];
-  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity, identityWords: version.identityWords ?? [], otherVersions: version.otherVersions ?? [], rawUsd: version.rawMarketUsd, pricier: version.pricier ?? [] };
+  return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity, identityWords: version.identityWords ?? [], otherVersions: version.otherVersions ?? [], rawUsd: version.rawMarketUsd, pricier: version.pricier ?? [],
+    promoPrefix: promo?.prefix ?? null, placing: version.placing ?? null, looseTags: version.looseTags ?? [] };
 }
+
+/** A Black Star promo's number in parts: "SVP 056" -> SVP + 056, "SWSH050" -> SWSH + 050, Wizards "4" -> "" + 4. */
+function promoNumber(card: CardResult): { prefix: string; number: string } | null {
+  if (card.game !== "pokemon" || !NUMBERED_PROMOS.test(card.setName)) return null;
+  const match = /^([A-Z]*)\s?(\d+)$/i.exec(card.number);
+  return match ? { prefix: match[1].toUpperCase(), number: match[2] } : null;
+}
+
+/** The number as sellers write it, for eBay. Every spelling is in an OR group. */
+function numberTerms(card: CardResult): string {
+  const promo = promoNumber(card);
+  if (promo) {
+    if (promo.number.length < 3) return promo.prefix ? card.number : `${promo.number} promo`;
+    const glued = `${promo.prefix}${promo.number}`;
+    return `(${promo.number},${glued})`;
+  }
+  const bare = card.number.replace(/^0+(?=\d)/, "");
+  return card.game === "pokemon" && bare !== card.number ? `(${card.number},${bare})` : card.number;
+}
+
+/** The name without words sellers skip ("Pikachu with Grey Felt Hat"). */
+const searchName = (card: CardResult) => card.name.replace(/[()"]/g, " ").replace(/\bwith\b/gi, " ").replace(/\s+/g, " ").trim();
 
 /** One eBay search covering every grader: eBay treats (a,b,c) as OR. */
 // How sellers write each variant family in a title. eBay treats ("a","b") as
@@ -539,9 +694,17 @@ const TAG_SEARCH_TERMS: Record<string, string[]> = {
   "1st-edition": ["1st edition", "first edition"],
   shadowless: ["shadowless"],
   "reverse-holo": ["reverse holo", "reverse"],
+  "master-ball": ["master ball", "masterball"],
+  "poke-ball": ["poke ball", "pokeball"],
+  "friend-ball": ["friend ball"],
+  "love-ball": ["love ball"],
+  "quick-ball": ["quick ball"],
+  "dusk-ball": ["dusk ball"],
+  "energy-pattern": ["energy"],
+  "rocket-pattern": ["rocket"],
   reprint: ["celebrations", "classic collection", "anniversary"],
 };
-const LABEL_STOP_WORDS = new Set(["promo", "pack", "card", "cards", "set", "the", "and", "of", "vol", "version", "edition", "base", "typed"]);
+const LABEL_STOP_WORDS = new Set(["alternate", "art", "parallel", "promo", "pack", "card", "cards", "set", "the", "and", "of", "vol", "version", "edition", "base", "typed"]);
 
 function orGroup(terms: string[]) {
   return `(${terms.map((term) => (term.includes(" ") ? `"${term}"` : term)).join(",")})`;
@@ -578,9 +741,9 @@ export function versionSearchTerms(version: CardVersion, language: "english" | "
  */
 function coreSearch(resolved: ResolvedVersion, language: "english" | "japanese") {
   const { card, version } = resolved;
-  const name = card.name.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
   const extra = versionSearchTerms(version, language);
-  return `${name} ${card.number}${extra.length ? ` ${extra.join(" ")}` : ""}`;
+  if (version.placing && version.placing !== "Participant") extra.push(version.placing);
+  return `${searchName(card)} ${numberTerms(card)}${extra.length ? ` ${extra.join(" ")}` : ""}`;
 }
 
 export function soldSearchKeyword(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
@@ -595,8 +758,7 @@ export function soldSearchKeyword(resolved: ResolvedVersion, language: "english"
 export function historySearchBase(resolved: ResolvedVersion, language: "english" | "japanese" = "english") {
   // Name and number only: the version words are eBay OR groups, which the
   // history search would read as literal words. Our own rules pick the version.
-  const name = resolved.card.name.replace(/[()"]/g, " ").replace(/\s+/g, " ").trim();
-  return `${name} ${resolved.card.number}${language === "japanese" ? " japanese" : ""}`;
+  return `${searchName(resolved.card)} ${promoNumber(resolved.card)?.prefix === "SVP" || promoNumber(resolved.card)?.prefix === "MEP" ? promoNumber(resolved.card)!.number : resolved.card.number}${language === "japanese" ? " japanese" : ""}`;
 }
 
 /** The same card, ungraded: eBay's minus terms drop most slabs before they cost a result. */

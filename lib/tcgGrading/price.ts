@@ -2,7 +2,7 @@
 // Shared by the single-card and batch routes so both return the same shape.
 
 import { historySearchBase, rawSearchKeyword, resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
-import { applySaleWindow, bucketByGrade, dropPriceOutliers, dropRepeatSlabs, judgeListing, OLDER_SALES_DAYS, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
+import { applySaleWindow, bucketByGrade, dropFarBelowRaw, dropPriceOutliers, dropRepeatSlabs, judgeListing, OLDER_SALES_DAYS, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
 import { marketFrom, type Market, type MarketId } from "./market.ts";
 import { GRADING_SEARCH_DAYS, type SoldSearchOutcome } from "./soldSearch.ts";
 import type { AltMatch } from "./altSales.ts";
@@ -88,7 +88,7 @@ export function priceResult(
   const since = new Date(Date.now() - GRADING_SEARCH_DAYS * 86_400_000).toISOString().slice(0, 10);
   // Saved history fills in thin grades with older sales (up to OLDER_SALES_DAYS), marked as older.
   const olderSince = new Date(Date.now() - OLDER_SALES_DAYS * 86_400_000).toISOString().slice(0, 10);
-  const listings = dropPriceOutliers(dropRepeatSlabs(applySaleWindow(search.history.map((row) => judgeListing(target, row)), since, olderSince, GRADING_SEARCH_DAYS)));
+  const listings = dropPriceOutliers(dropFarBelowRaw(dropRepeatSlabs(applySaleWindow(search.history.map((row) => judgeListing(target, row)), since, olderSince, GRADING_SEARCH_DAYS)), target.rawUsd, market.currency));
   const buckets = bucketByGrade(listings);
   return {
     card: resolved.card,
