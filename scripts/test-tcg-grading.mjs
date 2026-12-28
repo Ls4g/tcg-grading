@@ -1067,3 +1067,52 @@ console.log("Mascot poses pass.");
   assert.equal(raw(holo, "Dark Blastoise 4/110 Legendary Collection Non-Holo"), false);
   console.log("PSA records and Legendary Collection raw sales pass.");
 }
+
+// Importing a list: reading it, choosing versions, and the verdict.
+{
+  const { parseText, parsePasted, parseCsv, parseFile, undoDate, csvCell, IMPORT_MAX_LINES } = await import("../lib/importList.ts");
+  const { pickVersion, nameScore } = await import("../lib/tcgGrading/importMatch.ts");
+  const { importVerdict } = await import("../lib/importVerdict.ts");
+  const texts = (list) => list.lines.map((l) => l.text);
+
+  const pasted = parseText("PHOTO 1 (14:41, Garchomp) - £964\n1  Garchomp C LV.X DP46 - £30\n6-7 Mewtwo, Base Set 10/102 x3 - £20 each\n10 Charizard V SWSH050, sealed (2nd) - £1,214\nTotal £2,836");
+  assert.deepEqual(texts(pasted), ["Garchomp C LV.X DP46", "Mewtwo, Base Set 10/102", "Charizard V SWSH050, sealed (2nd)"]);
+  assert.deepEqual(pasted.lines.map((l) => [l.quantity, l.yourPrice]), [[1, "£30"], [3, "£20"], [1, "£1,214"]]);
+  assert.deepEqual(texts(parseText("4/102 Charizard\n4 Charizard Base Set\nKingdra ex 92/97")), ["4/102 Charizard", "4 Charizard Base Set", "Kingdra ex 92/97"], "a card number isn't a list number");
+  assert.equal(parseText("Charizard 4/102 PSA 9").lines[0].skip, "Already graded");
+  assert.equal(parseText("Portgas D. Ace 2 OP02-013").lines[0].skip, null);
+  const long = parseText(Array.from({ length: IMPORT_MAX_LINES + 3 }, (_, i) => `Pikachu ${i + 1}/200`).join("\n"));
+  assert.deepEqual([long.lines.length, long.dropped], [IMPORT_MAX_LINES, 3]);
+
+  const csv = parseCsv('\uFEFFProduct Name,Set,Card Number,Variance,Grade,Quantity,Market Price\r\n"Lapras, Holo",Fossil,Oct-62,Unlimited,Ungraded,2,8.50\r\nLugia,Neo Genesis,9/111,,PSA 8,1,1500\r\n');
+  assert.equal(csv.lines[0].text, "Lapras, Holo 10/62 Fossil Unlimited");
+  assert.deepEqual([csv.lines[0].quantity, csv.lines[0].yourPrice, csv.lines[0].skip, csv.lines[1].skip], [2, "8.50", null, "Already graded"]);
+  assert.deepEqual(texts(parseCsv("Name;Number\nCrobat;147/144")), ["Crobat 147/144"]);
+  assert.deepEqual(texts(parsePasted("Name\tNumber\nCrobat\t147/144\nMew\t8/102")), ["Crobat 147/144", "Mew 8/102"]);
+  assert.deepEqual([undoDate("22920"), undoDate("Oct-62"), undoDate("OP05-119"), undoDate("12345")], ["10/62", "10/62", "OP05-119", "12345"]);
+  await assert.rejects(parseFile("cards.xls", new ArrayBuffer(8)), /old \.xls/);
+  await assert.rejects(parseFile("cards.xlsx", new Uint8Array([80, 75, 3, 4]).buffer), /couldn't be read/);
+  assert.deepEqual([csvCell("=HYPERLINK(1)"), csvCell('a "b", c'), csvCell(null), csvCell(-5)], ["'=HYPERLINK(1)", '"a ""b"", c"', "", "-5"]);
+
+  const v = (label, variantTags = []) => ({ key: label, label, rawMarketUsd: null, variantTags });
+  const card = (name, versions, game = "pokemon") => ({ game, id: "x", name, number: "1", setName: "Set", rarity: null, image: null, versions });
+  const pick = (c, text) => { const p = pickVersion(c, text); return [p.version.label, p.sure]; };
+  const crobat = card("Crobat", [v("Holo"), v("Reverse Holo", ["reverse-holo"])]);
+  assert.deepEqual(pick(crobat, "Crobat reverse"), ["Reverse Holo", true]);
+  assert.deepEqual(pick(crobat, "Crobat holo"), ["Holo", true]);
+  assert.deepEqual(pick(crobat, "Crobat"), ["Holo", false], "an unsaid version is never certain");
+  const lugia = card("Lugia", [v("1st Edition Holo", ["1st-edition"]), v("Unlimited Holo")]);
+  assert.deepEqual(pick(lugia, "Lugia holo"), ["Unlimited Holo", false]);
+  assert.deepEqual(pick(lugia, "Lugia 1st edition"), ["1st Edition Holo", true]);
+  assert.deepEqual(pick(lugia, "Lugia unlimited"), ["Unlimited Holo", true]);
+  assert.deepEqual(pick(card("Mew", [v("Holo")]), "Mew reverse holo"), ["Holo", false], "a version we don't list needs checking");
+  assert.ok(nameScore("Dark Blastoise", new Set(["dark", "blastoise"])) > nameScore("Blastoise", new Set(["dark", "blastoise"])));
+  assert.equal(nameScore("Lugia", new Set(["mew"])), null);
+
+  const bucket = (grade, median, count = 10) => ({ label: `PSA ${grade}`, company: "PSA", grade, count, median, low: median, high: median, latest: null, recentCount: 0, recentMedian: null });
+  const odds = { 10: 30, 9: 45, 8: 20, 7: 5 };
+  assert.equal(importVerdict([bucket(10, 1000), bucket(9, 400), bucket(8, 200), bucket(7, 100)], 50, odds, 13, null, 1).label, "Grade");
+  assert.equal(importVerdict([bucket(10, 60), bucket(9, 40), bucket(8, 30), bucket(7, 20)], 30, odds, 13, null, 1).label, "Sell raw");
+  assert.equal(importVerdict([], 30, odds, 13, null, 1).label, "Not enough data");
+  console.log("Importing a list passes.");
+}

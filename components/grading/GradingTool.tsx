@@ -682,6 +682,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
             placeholder={game === "pokemon" ? "Name or number, e.g. Charizard 4/102" : "Name or number, e.g. OP01-120"} aria-label="Card name or number" />
           <button type="submit" disabled={searching} className={card ? button : `${button} !px-8 !py-3.5 text-lg`}>{searching ? "Searching…" : "Search"}</button>
         </form>
+        {!card && <p className="mt-3 text-sm text-[var(--muted)]">Got a pile of cards? <Link href="/import" className="font-bold text-[var(--fg)] underline">Import a list</Link> from Excel, CSV or a paste.</p>}
 
         {cards && !card && (
           <div className="mt-4">

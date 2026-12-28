@@ -68,7 +68,7 @@ export type CardResult = {
   versions: CardVersion[];
 };
 
-const TCGDEX_API = "https://api.tcgdex.net/v2/en";
+export const TCGDEX_API = "https://api.tcgdex.net/v2/en";
 const OPTCG_API = "https://optcgapi.com/api";
 
 // Card data barely changes; remembering it briefly means "search, then price"
@@ -76,7 +76,7 @@ const OPTCG_API = "https://optcgapi.com/api";
 const CARD_CACHE_MS = 10 * 60_000;
 const cardCache = new Map<string, { at: number; value: unknown }>();
 
-async function getJson<T>(url: string): Promise<T> {
+export async function getJson<T>(url: string): Promise<T> {
   const hit = cardCache.get(url);
   if (hit && Date.now() - hit.at < CARD_CACHE_MS) return hit.value as T;
   const value = await fetchJson<T>(url);
@@ -258,7 +258,7 @@ export function parsePokemonSearch(input: string): { name: string; number: strin
   return { name: rest.replace(/["*:()]/g, " ").replace(/\s+/g, " ").trim(), number, printedTotal };
 }
 
-const sameNumber = (a: string, b: string) => displayNumber(a).toLowerCase() === displayNumber(b).toLowerCase();
+export const sameNumber = (a: string, b: string) => displayNumber(a).toLowerCase() === displayNumber(b).toLowerCase();
 const setOfCard = (brief: TcgdexBrief) => brief.id.slice(0, brief.id.length - brief.localId.length - 1);
 const SEARCH_LIMIT = 30;
 
@@ -327,7 +327,7 @@ async function findPokemon(input: string, inSet: (setId: string, setName: string
   return cards.filter((c): c is CardResult => c !== null);
 }
 
-async function getPokemonCard(id: string): Promise<CardResult | null> {
+export async function getPokemonCard(id: string): Promise<CardResult | null> {
   if (!/^[a-z0-9.-]+-[A-Za-z0-9]+$/i.test(id)) return null;
   const card = await getJson<TcgdexCard>(`${TCGDEX_API}/cards/${encodeURIComponent(id)}`).catch((error: Error) => {
     if (/HTTP 404/.test(error.message)) return null;
