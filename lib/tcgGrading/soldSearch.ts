@@ -10,7 +10,8 @@
 // The history is the point. eBay only shows 90 days; this keeps growing.
 
 import { APIFY_SOLD_ACTOR, APIFY_USD_PER_LISTING, hasSearchReserve, readApifyBudget } from "../apifyBudget.ts";
-import { claimDailyLookups } from "../dailyLimit.ts";
+import { claimDailyLookups, DailyLimitError } from "../dailyLimit.ts";
+import { SITE_FULL, type Charge } from "../freeTier.ts";
 import { stillFresh } from "../priceAge.ts";
 import { keyFor, readJson, writeJson } from "../store.ts";
 import { MARKETS, storeKeyFor, usdToGbpByDate, type Market } from "./market.ts";
@@ -447,7 +448,7 @@ export async function searchGradedSales(source: SoldSource, keyword: string, mar
  * 12-month history for thin grades.
  */
 export async function searchGradedSalesBatch(
-  source: SoldSource, keywords: string[], market: Market = MARKETS.us, userId: string | null = null, older: Record<string, OlderRequest> = {},
+  source: SoldSource, keywords: string[], market: Market = MARKETS.us, charge: Charge | null = null, older: Record<string, OlderRequest> = {},
   alt: Record<string, AltRequest> = {},
 ): Promise<SoldSearchOutcome[]> {
   const unique = [...new Set(keywords)];
@@ -469,26 +470,35 @@ export async function searchGradedSalesBatch(
 
   if (toFetch.length) {
     // Throws before any paid request when today's cap would be exceeded.
-    const today = await claimDailyLookups(toFetch.length, new Date(), undefined, userId);
+    await charge?.take();
+    let today: Awaited<ReturnType<typeof claimDailyLookups>>;
     let fetched: Map<string, SoldRow[]>;
     let quotaNote: string | null = null;
-    if (source.kind === "compsniper") {
-      // One request per card; a few at a time to stay inside rate limits.
-      fetched = new Map();
-      let left: string | null = null;
-      for (let i = 0; i < toFetch.length; i += 3) {
-        const chunk = toFetch.slice(i, i + 3);
-        const results = await Promise.all(chunk.map((keyword) => compsniperSearch(source.key, keyword, market)));
-        chunk.forEach((keyword, index) => fetched.set(keyword, results[index].rows));
-        left = results.at(-1)?.left ?? left;
+    try {
+      today = await claimDailyLookups(toFetch.length);
+      if (source.kind === "compsniper") {
+        // One request per card; a few at a time to stay inside rate limits.
+        fetched = new Map();
+        let left: string | null = null;
+        for (let i = 0; i < toFetch.length; i += 3) {
+          const chunk = toFetch.slice(i, i + 3);
+          const results = await Promise.all(chunk.map((keyword) => compsniperSearch(source.key, keyword, market)));
+          chunk.forEach((keyword, index) => fetched.set(keyword, results[index].rows));
+          left = results.at(-1)?.left ?? left;
+        }
+        if (left !== null) quotaNote = `CompSniper requests left this month: ${left}`;
+      } else {
+        const budget = await requireReserve(source.token, toFetch.length);
+        fetched = await runSearch(source.token, toFetch, market);
+        quotaNote = `Apify budget left this month: $${budget.remainingUsd.toFixed(2)}`;
       }
-      if (left !== null) quotaNote = `CompSniper requests left this month: ${left}`;
-    } else {
-      const budget = await requireReserve(source.token, toFetch.length);
-      fetched = await runSearch(source.token, toFetch, market);
-      quotaNote = `Apify budget left this month: $${budget.remainingUsd.toFixed(2)}`;
+    } catch (error) {
+      // No prices, so the person doesn't pay for them.
+      await charge?.giveBack().catch(() => {});
+      if (charge && error instanceof DailyLimitError) throw new DailyLimitError(SITE_FULL);
+      throw error;
     }
-    quotaNote = [today.userLimit !== null ? `Your new searches today: ${today.userUsed} of ${today.userLimit}` : null, `Site today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
+    quotaNote = [`Site today: ${today.used} of ${today.limit}`, quotaNote].filter(Boolean).join(" · ");
     const fetchedAt = new Date().toISOString();
     for (const keyword of toFetch) {
       const rows = fetched.get(keyword) ?? [];

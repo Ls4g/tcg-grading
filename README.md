@@ -15,13 +15,12 @@ Every listing used, and every listing excluded (with its reason and link), is sh
    - `APIFY_TOKEN` (fallback): the same CompSniper data through its Apify actor, used only when `COMPSNIPER_API_KEY` is not set.
    - `COMPSAPI_KEY` (optional): PSA population for the "Use PSA population" odds (CompsAPI; two requests per card, cached 30 days).
    - `DAILY_LOOKUP_LIMIT` (optional, default 26): new eBay searches allowed per day across the site; each new card uses 2 (graded + ungraded).
-   - `USER_DAILY_LOOKUP_LIMIT` (optional, default 10): the same, per account.
    - `BLOB_READ_WRITE_TOKEN` (optional locally; set automatically on Vercel): persistent cache and sales history.
 3. `npm run dev`
 
 ## Accounts and beta codes
 
-Anyone can create an account (Clerk). Lookups open only after the account redeems a one-time beta code, or for an admin email. Admins make codes, see who used them and switch them off at `/admin`; switching a code off locks the account that used it. Codes and members are stored in the JSON store (`beta/`).
+Anyone can create an account (Clerk). With the free tier off, lookups open only after the account redeems a one-time beta code, or for an admin email. An admin can switch the **free tier** on at `/admin` (it starts off): every other account then gets 5 card checks a week, back on Monday at midnight UK time, single cards only, and keeps its last 10 checks. Free accounts share half of the site's daily searches between them, so testers always have the rest (`lib/freeTier.ts`). Admins make codes, see who used them and switch them off at `/admin`; switching a code off takes away that account's full access. Codes and members are stored in the JSON store (`beta/`).
 
 ## What it does
 

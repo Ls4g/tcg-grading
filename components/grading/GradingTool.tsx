@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
+import { FREE_CHECKS, FREE_HISTORY } from "@/lib/freeLimits";
 import { PRICE_DAYS, priceAge } from "@/lib/priceAge";
 import { UserButton } from "@clerk/nextjs";
 import Link from "next/link";
@@ -81,17 +82,34 @@ function toOdds(text: Record<OddsGrade, string>): GradeOdds | null {
 /** Saved checks on the home page before "Show all"; even, to fill two columns. */
 const HISTORY_SHOWN = 6;
 
-function LimitNotice({ text }: { text: string }) {
+/** Brings a message into view when it appears: the button that caused it can be a long way below. */
+function useShowMe<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: "center" }); }, []);
+  return ref;
+}
+
+function ErrorNotice({ text }: { text: string }) {
+  const ref = useShowMe<HTMLParagraphElement>();
+  return <p ref={ref} role="alert" className="mt-4 rounded-2xl border-2 px-4 py-3 text-sm font-bold" style={{ background: "var(--bad-soft)", color: "var(--bad)", borderColor: "var(--bad)" }}>{text}</p>;
+}
+
+function LimitNotice({ text, title = "Search limit reached" }: { text: string; title?: string }) {
+  const ref = useShowMe<HTMLDivElement>();
   return (
-    <div role="alert" className="chunky mt-4 rounded-3xl bg-[var(--surface)] p-5 text-center">
+    <div ref={ref} role="alert" className="chunky mt-4 rounded-3xl bg-[var(--surface)] p-5 text-center">
       <Dog pose="sleep" className="mx-auto w-full max-w-[240px]" />
-      <p className="font-display mt-3 text-2xl font-extrabold">Search limit reached</p>
+      <p className="font-display mt-3 text-2xl font-extrabold">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">{text}</p>
     </div>
   );
 }
 
-export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) {
+/** freeChecks: checks left this week on the free tier; null for full access. */
+export default function GradingTool({ isAdmin = false, freeChecks = null }: { isAdmin?: boolean; freeChecks?: number | null }) {
+  const isFree = freeChecks != null;
+  const [checksLeft, setChecksLeft] = useState(freeChecks ?? 0);
+  const leftText = `${checksLeft} free check${checksLeft === 1 ? "" : "s"} left this week`;
   const [marketId, setMarketId] = useState<MarketId>("us");
   const market = MARKETS[marketId];
   const [fx, setFx] = useState<{ rate: number; date: string } | null>(null);
@@ -293,6 +311,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         body: JSON.stringify({ game: card.game, versionKey, language, market: marketId }),
       });
       const data = await response.json();
+      const left = response.headers.get("x-free-left");
+      if (left) setChecksLeft(Number(left));
       if (response.status === 429) setLimitText(data.error ?? "");
       if (!response.ok) throw new Error(data.error ?? "Price search failed.");
       loadHistory();
@@ -683,7 +703,12 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
             placeholder={game === "pokemon" ? "Name or number, e.g. Charizard 4/102" : "Name or number, e.g. OP01-120"} aria-label="Card name or number" />
           <button type="submit" disabled={searching} className={card ? button : `${button} !px-8 !py-3.5 text-lg`}>{searching ? "Searching…" : "Search"}</button>
         </form>
-        {!card && <p className="mt-3 text-sm text-[var(--muted)]">Got a pile of cards? <Link href="/import" className="font-bold text-[var(--fg)] underline">Import a list</Link> from Excel, CSV or a paste.</p>}
+        {!card && isFree && (
+          <p className="mt-3 text-sm text-[var(--muted)]">
+            <strong className="text-[var(--fg)]">{leftText}.</strong> Resets to {FREE_CHECKS} on Monday. <Link href="/redeem" className="font-bold underline">Got a beta code?</Link>
+          </p>
+        )}
+        {!card && !isFree && <p className="mt-3 text-sm text-[var(--muted)]">Got a pile of cards? <Link href="/import" className="font-bold text-[var(--fg)] underline">Import a list</Link> from Excel, CSV or a paste.</p>}
 
         {cards && !card && (
           <div className="mt-4">
@@ -730,7 +755,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
             <h2 className="text-2xl font-extrabold">Your checks</h2>
             <button type="button" onClick={clearSaved} className="text-xs font-bold text-[var(--muted)] underline">Clear all</button>
           </div>
-          <p className="mb-4 text-sm text-[var(--muted)]">Every card you price is saved here. Opening one is free: it shows the sales as they were then.</p>
+          <p className="mb-4 text-sm text-[var(--muted)]">{isFree ? `The last ${FREE_HISTORY} cards you price are saved here.` : "Every card you price is saved here."} Opening one is free: it shows the sales as they were then.</p>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {(historyAll ? history : history.slice(0, HISTORY_SHOWN)).map((entry) => {
               const symbol = MARKETS[entry.market]?.symbol ?? "$";
@@ -768,8 +793,8 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         </section>
       )}
 
-      {error && error === limitText && <LimitNotice text={error} />}
-      {error && error !== limitText && <p role="alert" className="mt-4 rounded-2xl border-2 px-4 py-3 text-sm font-bold" style={{ background: "var(--bad-soft)", color: "var(--bad)", borderColor: "var(--bad)" }}>{error}</p>}
+      {error && error === limitText && <LimitNotice text={error} title={isFree && checksLeft === 0 ? "That's your free checks for this week" : undefined} />}
+      {error && error !== limitText && <ErrorNotice text={error} />}
 
       {card && (
         <section className={`${card$} mt-4`}>
@@ -919,11 +944,12 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
               {sales ? "Get prices again" : "Get graded sold prices"}
             </button>
             {oddsBroken && <p role="alert" className="w-full text-sm font-bold" style={{ color: "var(--bad)" }}>{oddsFixText}</p>}
-            <button type="button" onClick={addToBatch} disabled={!versionKey || inBatch || batch.length >= BATCH_MAX} className={quiet}>
+            {!isFree && <button type="button" onClick={addToBatch} disabled={!versionKey || inBatch || batch.length >= BATCH_MAX} className={quiet}>
               {inBatch ? "In batch ✓" : batch.length >= BATCH_MAX ? `Batch full (${BATCH_MAX})` : "+ Add to batch"}
-            </button>
+            </button>}
+            {isFree && <span className="text-sm font-bold">{leftText}</span>}
           </div>
-          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales from eBay&apos;s sold history (up to 12 months), marked &ldquo;older sale&rdquo;. For US prices we also add Alt&apos;s record of the card (sales from eBay, Goldin, PWCC and more, marked &ldquo;via Alt&rdquo;) when we can confirm it&apos;s the same version. Each new search uses one paid data request; prices are kept for {PRICE_DAYS} days, so the same card is free until then.</p>
+          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales from eBay&apos;s sold history (up to 12 months), marked &ldquo;older sale&rdquo;. For US prices we also add Alt&apos;s record of the card (sales from eBay, Goldin, PWCC and more, marked &ldquo;via Alt&rdquo;) when we can confirm it&apos;s the same version. {isFree ? `A new card uses one of your free checks. Checking it again within ${PRICE_DAYS} days is free.` : `Each new search uses one paid data request; prices are kept for ${PRICE_DAYS} days, so the same card is free until then.`}</p>
         </section>
       )}
 
@@ -1294,7 +1320,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
         </section>
       )}
 
-      {(batch.length > 0 || batchRows) && (
+      {!isFree && (batch.length > 0 || batchRows) && (
         <section className={`${card$} mt-8`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>

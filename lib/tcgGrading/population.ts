@@ -184,8 +184,8 @@ async function compsapi<T>(path: string, params: Record<string, string>, key: st
   return data;
 }
 
-/** Population for one card version, cached for 30 days. Null when no confident PSA match. */
-export async function psaPopulation(key: string, card: CardResult, version: CardVersion, language: "english" | "japanese"): Promise<{ result: PopulationResult | null; cached: boolean; query: string }> {
+/** Population for one card version, cached for 30 days. Null when no confident PSA match. beforePaid can refuse a new lookup by throwing. */
+export async function psaPopulation(key: string, card: CardResult, version: CardVersion, language: "english" | "japanese", beforePaid?: () => Promise<void>): Promise<{ result: PopulationResult | null; cached: boolean; query: string }> {
   const query = psaLookupQuery(card, version);
   // "v2": matcher changed 10 Dec 2026 (promos, starter decks); older cached "no match" results are retried.
   // Pokémon "v4": 28 Dec 2026, Base Set was matched to Base II and other printings.
@@ -194,6 +194,7 @@ export async function psaPopulation(key: string, card: CardResult, version: Card
   const cached = await readJson<{ result: PopulationResult | null; fetchedAt: string }>(cacheKey);
   if (cached && Date.now() - Date.parse(cached.fetchedAt) < CACHE_DAYS * 86_400_000) return { result: cached.result, cached: true, query };
 
+  await beforePaid?.();
   const lookup = await compsapi<{ results?: PsaCandidate[] }>("/lookup", { q: query, limit: "50" }, key);
   const match = choosePsaCard(lookup.results ?? [], card, version, language);
   let result: PopulationResult | null = null;

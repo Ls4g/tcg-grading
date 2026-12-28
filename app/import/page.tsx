@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import BetaGate from "@/components/account/BetaGate";
 import ImportTool from "@/components/grading/ImportTool";
 import SiteFooter from "@/components/legal/SiteFooter";
@@ -9,6 +10,7 @@ export const metadata: Metadata = { title: "Import a list · Slabrador", descrip
 
 export default async function ImportPage() {
   const access = await getAccess();
+  if (access?.isFree) redirect("/");
   if (!access?.hasBeta) return <BetaGate email={access?.email ?? null} />;
   return (
     <>

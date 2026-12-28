@@ -17,7 +17,7 @@ export default function PrivacyPage() {
         <li><strong>Account details:</strong> your email address, and your name or profile picture if you add them. Passwords are handled by our sign-in provider (Clerk); we never see them.</li>
         <li><strong>Beta access:</strong> which beta code your account used, and when.</li>
         <li><strong>Your checks:</strong> the cards you price (card, version, market, time and the sold prices found), saved to your account so you can look back at them. You can delete them any time with &ldquo;Clear all&rdquo; under Your checks, or ask us to.</li>
-        <li><strong>Usage counts:</strong> how many new lookups were made each day (per account, where an account has its own limit), so the daily limits work.</li>
+        <li><strong>Usage counts:</strong> how many new lookups were made each day across the site and, for free accounts, which cards used one of your checks and when, so the limits work.</li>
         <li><strong>Technical data:</strong> our hosting provider keeps short-term server logs (such as IP address, browser type and time of request) for security and fixing errors.</li>
       </ul>
       <p>

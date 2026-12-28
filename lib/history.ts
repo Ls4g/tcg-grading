@@ -66,13 +66,13 @@ async function remove(keys: string[]) {
  * Adds a check to the top of the account's list. Checking the same version
  * in the same market again replaces its old entry rather than adding a copy.
  */
-export async function recordHistory(userId: string, result: PriceResult, now = new Date()): Promise<void> {
+export async function recordHistory(userId: string, result: PriceResult, max = HISTORY_MAX, now = new Date()): Promise<void> {
   const id = `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const entry = historyEntry(result, id, now.toISOString());
   const old = await readHistory(userId);
   const same = (e: HistoryEntry) => e.versionKey === entry.versionKey && e.language === entry.language && e.market === entry.market;
   const kept = old.filter((e) => !same(e));
-  const next = [entry, ...kept].slice(0, HISTORY_MAX);
+  const next = [entry, ...kept].slice(0, max);
   await writeJson(`${folder(userId)}/${id}.json`, result);
   await writeJson(`${folder(userId)}/index.json`, next);
   const dropped = old.filter((e) => !next.some((n) => n.id === e.id));

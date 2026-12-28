@@ -7,7 +7,7 @@ import type { BetaCode } from "@/lib/beta";
 const pretty = (code: string) => code.replace(/(.{4})(?=.)/g, "$1-");
 
 // Admin: make one-time beta codes, see who used them, switch them off.
-export default function BetaAdmin() {
+export default function BetaAdmin({ children }: { children?: React.ReactNode }) {
   const [codes, setCodes] = useState<BetaCode[] | null>(null);
   const [count, setCount] = useState("5");
   const [note, setNote] = useState("");
@@ -47,8 +47,10 @@ export default function BetaAdmin() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8">
       <Link href="/" className="text-sm font-bold underline">← Back to the app</Link>
-      <h1 className="mt-3 text-3xl font-extrabold">Beta codes</h1>
-      <p className="text-sm text-[var(--muted)]">Each code works on one account. Switching a code off also locks the account that used it.</p>
+      <h1 className="mt-3 text-3xl font-extrabold">Admin</h1>
+      {children}
+      <h2 className="mt-8 text-2xl font-extrabold">Beta codes</h2>
+      <p className="text-sm text-[var(--muted)]">Each code works on one account. Switching a code off also takes away that account&apos;s full access.</p>
 
       <form onSubmit={make} className="chunky mt-5 rounded-3xl bg-[var(--surface)] p-5">
         <h2 className="text-lg font-extrabold">Make codes</h2>

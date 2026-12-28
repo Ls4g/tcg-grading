@@ -379,14 +379,14 @@ assert.equal(dailyLimit({}), 26);
 assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "40" }), 40);
 assert.equal(dailyLimit({ DAILY_LOOKUP_LIMIT: "zero" }), 26);
 const capDay = new Date("2030-01-01T12:00:00Z");
-assert.deepEqual(await claimDailyLookups(3, capDay, 5), { used: 3, limit: 5, userUsed: null, userLimit: null });
-assert.deepEqual(await claimDailyLookups(2, capDay, 5), { used: 5, limit: 5, userUsed: null, userLimit: null });
+assert.deepEqual(await claimDailyLookups(3, capDay, 5), { used: 3, limit: 5 });
+assert.deepEqual(await claimDailyLookups(2, capDay, 5), { used: 5, limit: 5 });
 await assert.rejects(claimDailyLookups(1, capDay, 5), (error) => error instanceof DailyLimitError && /limit of 5 new searches is used up/.test(error.message));
 // A batch that would go over is refused whole, and nothing is counted.
 const capDay2 = new Date("2030-01-02T12:00:00Z");
 await claimDailyLookups(4, capDay2, 5);
 await assert.rejects(claimDailyLookups(3, capDay2, 5), /1 left, this needs 3/);
-assert.deepEqual(await claimDailyLookups(1, capDay2, 5), { used: 5, limit: 5, userUsed: null, userLimit: null });
+assert.deepEqual(await claimDailyLookups(1, capDay2, 5), { used: 5, limit: 5 });
 
 // ---- Ungraded (raw) value from eBay: real titles from live runs, 28 Nov 2026 ----
 import { rawLooksRight, summarizeRaw } from "../lib/tcgGrading/listings.ts";
@@ -515,13 +515,6 @@ assert.equal(populationOdds({ authentic: { total: 3 } }), null);
   await assert.rejects(beta.redeemCode("user_3", null, a.code), /isn't valid/);
   await beta.redeemCode("user_2", null, b.code);
   assert.equal(await beta.isMember("user_2"), true);
-
-  const { claimDailyLookups: claim, DailyLimitError: LimitError } = await import("../lib/dailyLimit.ts");
-  const when = new Date("2031-01-01T10:00:00Z");
-  await claim(2, when, 100, "user_9", 4);
-  await claim(2, when, 100, "user_9", 4);
-  await assert.rejects(claim(2, when, 100, "user_9", 4), (e) => e instanceof LimitError && /Your daily limit of 4/.test(e.message));
-  await claim(2, when, 100, "user_8", 4);
 }
 
 // Free Best Offer re-check: which rows are asked about, and how answers apply.
@@ -1131,4 +1124,62 @@ console.log("Mascot poses pass.");
   assert.equal(priceAge(ago(24 * 14), now), "14 Dec 2026");
   assert.equal(oldest([ago(1), ago(30), ago(5)]), ago(30));
   console.log("Price age passes.");
+}
+
+// ---- Free tier ----
+{
+  const free = await import("../lib/freeTier.ts");
+  const { DailyLimitError: Limit } = await import("../lib/dailyLimit.ts");
+  const { updateJson, readJson } = await import("../lib/store.ts");
+  // Monday 00:00 UK time, winter and summer, and either side of it.
+  assert.equal(free.weekStart(new Date("2026-12-28T00:00:00Z")).toISOString(), "2026-12-28T00:00:00.000Z");
+  assert.equal(free.weekStart(new Date("2026-12-27T23:59:00Z")).toISOString(), "2026-12-21T00:00:00.000Z");
+  assert.equal(free.weekStart(new Date("2027-07-04T22:59:00Z")).toISOString(), "2027-06-27T23:00:00.000Z");
+  assert.equal(free.weekStart(new Date("2027-07-04T23:00:00Z")).toISOString(), "2027-07-04T23:00:00.000Z");
+  assert.equal(free.weekStart(new Date("2027-03-28T12:00:00Z")).toISOString(), "2027-03-22T00:00:00.000Z", "the week the clocks go forward");
+  assert.equal(free.weekStart(new Date("2027-10-31T12:00:00Z")).toISOString(), "2027-10-24T23:00:00.000Z", "the week they go back");
+  assert.equal(free.freeShare(26), 6);
+
+  assert.equal(await free.freeTierOn(), false, "off until switched on");
+  await free.setFreeTier(true);
+  assert.equal(await free.freeTierOn(), true);
+  await free.setFreeTier(false);
+  assert.equal(await free.freeTierOn(), false);
+
+  const wed = new Date("2027-01-06T12:00:00Z");
+  const left = (now = wed) => free.freeChecksLeft("free_1", now);
+  assert.equal(await left(), 5);
+  await free.freeCheck("free_1", "a", wed, 100).take();
+  assert.equal(await left(), 4);
+  await free.freeCheck("free_1", "a", new Date("2027-01-08T12:00:00Z"), 100).take();
+  assert.equal(await left(), 4, "the same card again within 3 days is free");
+  const failed = free.freeCheck("free_1", "b", wed, 100);
+  await failed.take();
+  assert.equal(await left(), 3);
+  await failed.giveBack();
+  assert.equal(await left(), 4, "a failed search gives the check back");
+  // Ten at once: only the four that are left go through.
+  const rush = await Promise.allSettled([..."bcdefghijk"].map((c) => free.freeCheck("free_1", c, wed, 100).take()));
+  assert.equal(rush.filter((r) => r.status === "fulfilled").length, 4);
+  assert.ok(rush.filter((r) => r.status === "rejected").every((r) => r.reason instanceof Limit && /5 more on Monday/.test(r.reason.message)));
+  assert.equal(await left(), 0);
+  assert.equal(await left(new Date("2027-01-10T23:59:00Z")), 0);
+  assert.equal(await left(new Date("2027-01-11T00:00:00Z")), 5, "back to 5 on Monday, nothing carried over");
+  assert.equal(await free.freeChecksLeft("free_2", wed), 5, "other accounts aren't affected");
+
+  // The shared daily amount: refused without using a check.
+  const thu = new Date("2027-01-14T12:00:00Z");
+  await free.freeCheck("free_3", "a", thu, 2).take();
+  await free.freeCheck("free_4", "a", thu, 2).take();
+  await assert.rejects(free.freeCheck("free_5", "a", thu, 2).take(), /across the site/);
+  assert.equal(await free.freeChecksLeft("free_5", thu), 5);
+
+  for (let i = 0; i < free.FREE_POPULATION; i += 1) await free.takeFreePopulation("free_6", thu);
+  await assert.rejects(free.takeFreePopulation("free_6", thu), /gem rate for 10 new cards a week/);
+  assert.equal(await free.freeChecksLeft("free_6", thu), 5);
+
+  await updateJson("test/update.json", () => ({ n: 1 }));
+  await updateJson("test/update.json", () => null);
+  assert.deepEqual(await readJson("test/update.json"), { n: 1 }, "null leaves it alone");
+  console.log("Free tier passes.");
 }

@@ -28,14 +28,15 @@ export default function TermsPage() {
 
       <h2>3. Beta</h2>
       <p>
-        The app is in a private beta. It is free during the beta. Features, limits and prices may change, and we may pause or end the
+        The app is in beta and is free during the beta. Accounts without a beta code may need one to use the app, or may get a limited number of
+        free checks each week, which don&apos;t carry over. Features, limits and prices may change, and we may pause or end the
         beta at any time. We&apos;ll tell you before we start charging, and you won&apos;t be charged without agreeing to it first.
       </p>
 
       <h2>4. Your account</h2>
       <ul>
         <li>You must be at least 13 years old to create an account.</li>
-        <li>One account per person. Keep your password safe; you&apos;re responsible for what happens on your account.</li>
+        <li>One account per person. Don&apos;t open extra accounts to get more free checks. Keep your password safe; you&apos;re responsible for what happens on your account.</li>
         <li>Beta codes are personal and work on one account. Don&apos;t share or sell them.</li>
         <li>You can delete your account at any time from the account menu, or by emailing us.</li>
       </ul>

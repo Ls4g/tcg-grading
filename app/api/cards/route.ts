@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
-import { requireBeta } from "@/lib/access";
+import { requireAccess } from "@/lib/access";
 import { searchCards } from "@/lib/tcgGrading/cards";
 
 export async function GET(request: NextRequest) {
-  const { error: denied } = await requireBeta();
+  const { error: denied } = await requireAccess();
   if (denied) return denied;
   const game = request.nextUrl.searchParams.get("game");
   const q = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 80);
