@@ -20,7 +20,11 @@ Every listing used, and every listing excluded (with its reason and link), is sh
 
 ## Accounts and beta codes
 
-Anyone can create an account (Clerk). With the free tier off, lookups open only after the account redeems a one-time beta code, or for an admin email. An admin can switch the **free tier** on at `/admin` (it starts off): every other account then gets 5 card checks a week, back on Monday at midnight UK time, single cards only, and keeps its last 10 checks. Free accounts share half of the site's daily searches between them, so testers always have the rest (`lib/freeTier.ts`). Admins make codes, see who used them and switch them off at `/admin`; switching a code off takes away that account's full access. Codes and members are stored in the JSON store (`beta/`).
+Anyone can create an account (Clerk). With the free tier off, lookups open only after the account redeems a one-time beta code, or for an admin email. An admin can switch the **free tier** on at `/admin` (it starts off): every other account then gets 5 card checks a week, back on Monday at midnight UK time, single cards only, and keeps its last 10 checks. Free accounts share half of the site's daily searches between them, so testers always have the rest (`lib/freeTier.ts`).
+
+**Plans and packs** (`lib/plans.ts` for the numbers, `lib/account.ts` for the counting): Pro is 150 checks a month, Grader 500, and a pack is 50 checks for 12 months. Checks come from the monthly plan first, then this week's free ones (accounts without a plan), then the pack that runs out soonest. A failed search gives them back. These accounts get the binder check and list import, and their searches aren't held to `DAILY_LOOKUP_LIMIT`, though they count towards it. There are no payments yet: an admin gives plans and packs by hand at `/admin`.
+
+ Admins make codes, see who used them and switch them off at `/admin`; switching a code off takes away that account's full access. Codes and members are stored in the JSON store (`beta/`).
 
 ## What it does
 

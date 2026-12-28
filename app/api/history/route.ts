@@ -1,4 +1,5 @@
 import { getAccess } from "@/lib/access";
+import { FREE_HISTORY } from "@/lib/plans";
 import { clearHistory, readHistory, readHistoryResult } from "@/lib/history";
 
 // Your own recent checks. Reading them costs no paid lookup.
@@ -10,7 +11,8 @@ export async function GET(request: Request) {
     const result = await readHistoryResult(access.userId, id);
     return result ? Response.json(result) : Response.json({ error: "That saved check is gone." }, { status: 404 });
   }
-  return Response.json({ entries: await readHistory(access.userId) });
+  const entries = await readHistory(access.userId);
+  return Response.json({ entries: access.tier === "free" ? entries.slice(0, FREE_HISTORY) : entries });
 }
 
 export async function DELETE() {

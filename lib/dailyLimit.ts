@@ -1,6 +1,6 @@
 // Caps on NEW sold-price lookups per day (UTC), so one evening can't use up the
 // month's data allowance. Lookups served from the 3-day cache don't count. Set
-// DAILY_LOOKUP_LIMIT to change it. Free accounts have their own allowance: freeTier.ts.
+// DAILY_LOOKUP_LIMIT to change it. Each account's own allowance is in account.ts.
 
 import { readJson, writeJson } from "./store.ts";
 
@@ -27,6 +27,13 @@ function day(now: Date) {
 
 const RESET = "Cards looked up in the last 3 days still work, and the limit resets at midnight UTC.";
 
+const siteKeyFor = (now: Date) => `usage/${day(now)}.json`;
+
+/** New lookups made today, by everyone. */
+export async function dailyUsed(now = new Date()): Promise<number> {
+  return (await readJson<{ count?: number }>(siteKeyFor(now)))?.count ?? 0;
+}
+
 /**
  * Reserves `count` lookups for today, or throws DailyLimitError when that
  * would go over the site's cap. Not atomic across simultaneous requests; at
@@ -34,14 +41,13 @@ const RESET = "Cards looked up in the last 3 days still work, and the limit rese
  * monthly allowance is the hard stop.
  */
 export async function claimDailyLookups(count: number, now = new Date(), limit = dailyLimit()): Promise<{ used: number; limit: number }> {
-  const siteKey = `usage/${day(now)}.json`;
-  const used = (await readJson<{ count?: number }>(siteKey))?.count ?? 0;
+  const used = await dailyUsed(now);
   if (used + count > limit) {
     const left = Math.max(0, limit - used);
     throw new DailyLimitError(
       `Today's limit of ${limit} new searches is ${left ? `nearly used up (${left} left, this needs ${count}; each new card uses 2)` : "used up"}. ${RESET}`,
     );
   }
-  await writeJson(siteKey, { count: used + count });
+  await writeJson(siteKeyFor(now), { count: used + count });
   return { used: used + count, limit };
 }

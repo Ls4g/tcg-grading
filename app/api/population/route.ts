@@ -1,6 +1,6 @@
 import { requireAccess } from "@/lib/access";
 import { DailyLimitError } from "@/lib/dailyLimit";
-import { takeFreePopulation } from "@/lib/freeTier";
+import { takePopulation } from "@/lib/account";
 import { resolveVersion } from "@/lib/tcgGrading/cards";
 import { parsePriceRequest } from "@/lib/tcgGrading/price";
 import { psaPopulation } from "@/lib/tcgGrading/population";
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   try {
     const resolved = await resolveVersion(item.game, item.versionKey);
     if (!resolved) return Response.json({ error: "That card version could not be found at its source." }, { status: 404 });
-    return Response.json(await psaPopulation(key, resolved.card, resolved.version, item.language, access.isFree ? () => takeFreePopulation(access.userId) : undefined));
+    return Response.json(await psaPopulation(key, resolved.card, resolved.version, item.language, access.tier === "tester" ? undefined : () => takePopulation(access.userId)));
   } catch (error) {
     if (error instanceof DailyLimitError) return Response.json({ error: error.message }, { status: 429 });
     return Response.json({ error: error instanceof Error ? error.message : "PSA population lookup failed." }, { status: 502 });

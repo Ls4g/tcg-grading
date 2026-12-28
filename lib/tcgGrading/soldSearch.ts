@@ -11,7 +11,7 @@
 
 import { APIFY_SOLD_ACTOR, APIFY_USD_PER_LISTING, hasSearchReserve, readApifyBudget } from "../apifyBudget.ts";
 import { claimDailyLookups, DailyLimitError } from "../dailyLimit.ts";
-import { SITE_FULL, type Charge } from "../freeTier.ts";
+import { SITE_FULL, type Charge } from "../account.ts";
 import { stillFresh } from "../priceAge.ts";
 import { keyFor, readJson, writeJson } from "../store.ts";
 import { MARKETS, storeKeyFor, usdToGbpByDate, type Market } from "./market.ts";
@@ -470,12 +470,13 @@ export async function searchGradedSalesBatch(
 
   if (toFetch.length) {
     // Throws before any paid request when today's cap would be exceeded.
-    await charge?.take();
+    // Searches someone has paid for aren't held to the site's daily limit, but still count towards it.
+    const capped = (await charge?.take(toFetch))?.capped ?? true;
     let today: Awaited<ReturnType<typeof claimDailyLookups>>;
     let fetched: Map<string, SoldRow[]>;
     let quotaNote: string | null = null;
     try {
-      today = await claimDailyLookups(toFetch.length);
+      today = await claimDailyLookups(toFetch.length, new Date(), capped ? undefined : Infinity);
       if (source.kind === "compsniper") {
         // One request per card; a few at a time to stay inside rate limits.
         fetched = new Map();

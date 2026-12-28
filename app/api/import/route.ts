@@ -1,4 +1,4 @@
-import { requireBeta } from "@/lib/access";
+import { requireFull } from "@/lib/access";
 import { IMPORT_MATCH_CHUNK } from "@/lib/importList";
 import { matchLine, type LineMatch } from "@/lib/tcgGrading/importMatch";
 
@@ -8,7 +8,7 @@ export type ImportMatchResult = { ok: true; match: LineMatch } | { ok: false; er
 
 // Matches lines of an imported list to cards. Free card databases only: no paid requests.
 export async function POST(request: Request) {
-  const { error: denied } = await requireBeta();
+  const { error: denied } = await requireFull();
   if (denied) return denied;
   const payload = (await request.json().catch(() => null)) as { lines?: unknown } | null;
   const lines = Array.isArray(payload?.lines) ? payload.lines : [];

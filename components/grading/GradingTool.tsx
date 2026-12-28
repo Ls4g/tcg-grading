@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
-import { FREE_CHECKS, FREE_HISTORY } from "@/lib/freeLimits";
+import { checksLeft, FREE_HISTORY, leftText, resetText, type Allowance } from "@/lib/plans";
 import { PRICE_DAYS, priceAge } from "@/lib/priceAge";
 import { UserButton } from "@clerk/nextjs";
 import Link from "next/link";
@@ -105,11 +105,14 @@ function LimitNotice({ text, title = "Search limit reached" }: { text: string; t
   );
 }
 
-/** freeChecks: checks left this week on the free tier; null for full access. */
-export default function GradingTool({ isAdmin = false, freeChecks = null }: { isAdmin?: boolean; freeChecks?: number | null }) {
-  const isFree = freeChecks != null;
-  const [checksLeft, setChecksLeft] = useState(freeChecks ?? 0);
-  const leftText = `${checksLeft} free check${checksLeft === 1 ? "" : "s"} left this week`;
+/** allowance: what the account has left to check; null for testers, who aren't counted. */
+export default function GradingTool({ isAdmin = false, allowance: given = null }: { isAdmin?: boolean; allowance?: Allowance | null }) {
+  const [allowance, setAllowance] = useState(given);
+  const isFree = allowance != null && !allowance.paid;
+  function noteAllowance(response: Response) {
+    const left = response.headers.get("x-allowance");
+    if (left) setAllowance(JSON.parse(left) as Allowance);
+  }
   const [marketId, setMarketId] = useState<MarketId>("us");
   const market = MARKETS[marketId];
   const [fx, setFx] = useState<{ rate: number; date: string } | null>(null);
@@ -311,8 +314,7 @@ export default function GradingTool({ isAdmin = false, freeChecks = null }: { is
         body: JSON.stringify({ game: card.game, versionKey, language, market: marketId }),
       });
       const data = await response.json();
-      const left = response.headers.get("x-free-left");
-      if (left) setChecksLeft(Number(left));
+      noteAllowance(response);
       if (response.status === 429) setLimitText(data.error ?? "");
       if (!response.ok) throw new Error(data.error ?? "Price search failed.");
       loadHistory();
@@ -403,6 +405,7 @@ export default function GradingTool({ isAdmin = false, freeChecks = null }: { is
         body: JSON.stringify({ items: batch.map(({ game, versionKey, language }) => ({ game, versionKey, language, market: marketId })) }),
       });
       const data = await response.json();
+      noteAllowance(response);
       if (response.status === 429) setLimitText(data.error ?? "");
       if (!response.ok) throw new Error(data.error ?? "Batch failed.");
       const results = data.results as Array<{ ok: true; result: PriceResult } | { ok: false; error: string }>;
@@ -703,9 +706,9 @@ export default function GradingTool({ isAdmin = false, freeChecks = null }: { is
             placeholder={game === "pokemon" ? "Name or number, e.g. Charizard 4/102" : "Name or number, e.g. OP01-120"} aria-label="Card name or number" />
           <button type="submit" disabled={searching} className={card ? button : `${button} !px-8 !py-3.5 text-lg`}>{searching ? "Searching…" : "Search"}</button>
         </form>
-        {!card && isFree && (
+        {!card && allowance && (
           <p className="mt-3 text-sm text-[var(--muted)]">
-            <strong className="text-[var(--fg)]">{leftText}.</strong> Resets to {FREE_CHECKS} on Monday. <Link href="/redeem" className="font-bold underline">Got a beta code?</Link>
+            <strong className="text-[var(--fg)]">{leftText(allowance)}.</strong> {resetText(allowance)} {isFree && <Link href="/redeem" className="font-bold underline">Got a beta code?</Link>}
           </p>
         )}
         {!card && !isFree && <p className="mt-3 text-sm text-[var(--muted)]">Got a pile of cards? <Link href="/import" className="font-bold text-[var(--fg)] underline">Import a list</Link> from Excel, CSV or a paste.</p>}
@@ -793,7 +796,7 @@ export default function GradingTool({ isAdmin = false, freeChecks = null }: { is
         </section>
       )}
 
-      {error && error === limitText && <LimitNotice text={error} title={isFree && checksLeft === 0 ? "That's your free checks for this week" : undefined} />}
+      {error && error === limitText && <LimitNotice text={error} title={!allowance || checksLeft(allowance) > 0 ? undefined : isFree ? "That's your free checks for this week" : "No checks left"} />}
       {error && error !== limitText && <ErrorNotice text={error} />}
 
       {card && (
@@ -947,9 +950,9 @@ export default function GradingTool({ isAdmin = false, freeChecks = null }: { is
             {!isFree && <button type="button" onClick={addToBatch} disabled={!versionKey || inBatch || batch.length >= BATCH_MAX} className={quiet}>
               {inBatch ? "In batch ✓" : batch.length >= BATCH_MAX ? `Batch full (${BATCH_MAX})` : "+ Add to batch"}
             </button>}
-            {isFree && <span className="text-sm font-bold">{leftText}</span>}
+            {allowance && <span className="text-sm font-bold">{leftText(allowance)}</span>}
           </div>
-          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales from eBay&apos;s sold history (up to 12 months), marked &ldquo;older sale&rdquo;. For US prices we also add Alt&apos;s record of the card (sales from eBay, Goldin, PWCC and more, marked &ldquo;via Alt&rdquo;) when we can confirm it&apos;s the same version. {isFree ? `A new card uses one of your free checks. Checking it again within ${PRICE_DAYS} days is free.` : `Each new search uses one paid data request; prices are kept for ${PRICE_DAYS} days, so the same card is free until then.`}</p>
+          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales from eBay&apos;s sold history (up to 12 months), marked &ldquo;older sale&rdquo;. For US prices we also add Alt&apos;s record of the card (sales from eBay, Goldin, PWCC and more, marked &ldquo;via Alt&rdquo;) when we can confirm it&apos;s the same version. {allowance ? `A new card uses one of your checks. Checking it again within ${PRICE_DAYS} days is free.` : `Each new search uses one paid data request; prices are kept for ${PRICE_DAYS} days, so the same card is free until then.`}</p>
         </section>
       )}
 

@@ -8,6 +8,7 @@ import BrandMark from "@/components/BrandMark";
 import Dog from "@/components/brand/Dog";
 import type { ImportMatchResult } from "@/app/api/import/route";
 import type { BatchItemResult } from "@/app/api/batch/route";
+import { checksLeft, leftText, resetText, type Allowance } from "@/lib/plans";
 import { oldest, priceAge } from "@/lib/priceAge";
 import { csvCell, IMPORT_MATCH_CHUNK, IMPORT_MAX_LINES, parseFile, parsePasted, type ImportedList, type ImportLine } from "@/lib/importList";
 import { importVerdict, type ImportVerdict } from "@/lib/importVerdict";
@@ -47,7 +48,8 @@ const cardOf = (row: Row) => row.match?.options[row.match.pick] ?? null;
 const versionOf = (row: Row) => cardOf(row)?.versions.find((v) => v.key === row.match!.versionKey) ?? null;
 const keyOf = (row: Row) => `${row.match?.versionKey}|${row.match?.language}`;
 
-export default function ImportTool({ cardsPerDay }: { cardsPerDay: number }) {
+export default function ImportTool({ cardsPerDay, allowance: given = null }: { cardsPerDay: number; allowance?: Allowance | null }) {
+  const [allowance, setAllowance] = useState(given);
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [priced, setPriced] = useState<Record<string, Priced>>({});
@@ -160,6 +162,8 @@ export default function ImportTool({ cardsPerDay }: { cardsPerDay: number }) {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items: [{ game: cardOf(row)!.game, versionKey: row.match!.versionKey, language: row.match!.language, market }] }),
         });
+        const left = response.headers.get("x-allowance");
+        if (left) setAllowance(JSON.parse(left) as Allowance);
         const data = await response.json();
         if (response.status === 429) { limit = data.error; waiting += 1; }
         else if (!response.ok) result = { market, error: data.error ?? "The price search failed." };
@@ -339,7 +343,7 @@ export default function ImportTool({ cardsPerDay }: { cardsPerDay: number }) {
               </div>
               <button type="button" className={button} onClick={() => void priceAll()}>Price {plural(unpriced.length, "card")}</button>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Counts as {plural(unpriced.length, "check")}. {unpriced.length > cardsPerDay ? `The site can price ${cardsPerDay} new cards a day for everyone during the beta, so this will take at least ${Math.ceil(unpriced.length / cardsPerDay)} days. Your list is saved on this device.` : `The site can price ${cardsPerDay} new cards a day for everyone during the beta.`}
+                Counts as {plural(unpriced.length, "check")}. {allowance ? `${leftText(allowance)}.${checksLeft(allowance) < unpriced.length ? ` That covers ${checksLeft(allowance)} of these. Your list is saved on this device, so you can carry on later.` : ""} ${resetText(allowance)}` : unpriced.length > cardsPerDay ? `The site can price ${cardsPerDay} new cards a day for everyone during the beta, so this will take at least ${Math.ceil(unpriced.length / cardsPerDay)} days. Your list is saved on this device.` : `The site can price ${cardsPerDay} new cards a day for everyone during the beta.`}
                 {toCheck.length ? ` The ${toCheck.length} still to check won't be priced yet.` : ""}
               </p>
             </div>

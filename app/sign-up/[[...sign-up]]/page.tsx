@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SignUp } from "@clerk/nextjs";
 import AuthShell, { BoxLoading } from "@/components/account/AuthShell";
 import { CLERK_BOX } from "@/lib/clerkLook";
-import { FREE_CHECKS } from "@/lib/freeLimits";
+import { FREE_CHECKS } from "@/lib/plans";
 import { freeTierOn } from "@/lib/freeTier";
 
 // The free tier can be switched on or off at any time.

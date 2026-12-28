@@ -1,4 +1,5 @@
-import { requireBeta } from "@/lib/access";
+import { allowanceHeader, requireFull } from "@/lib/access";
+import { chargeAccount } from "@/lib/account";
 import { DailyLimitError } from "@/lib/dailyLimit";
 import { usdToGbp } from "@/lib/tcgGrading/market";
 import { parsePriceRequest, priceResult, rawReference, resolveRequest, type PriceResult } from "@/lib/tcgGrading/price";
@@ -10,7 +11,7 @@ export const maxDuration = 300;
 export type BatchItemResult = { ok: true; result: PriceResult } | { ok: false; error: string };
 
 export async function POST(request: Request) {
-  const { error: denied } = await requireBeta();
+  const { access, error: denied } = await requireFull();
   if (denied) return denied;
   let payload: { items?: unknown };
   try {
@@ -33,7 +34,12 @@ export async function POST(request: Request) {
     const keywords = found.filter((f): f is NonNullable<typeof f> => f !== null).flatMap((f) => [f.keyword, f.rawKeyword]);
     const older = Object.fromEntries(found.filter((f): f is NonNullable<typeof f> => f !== null).map((f) => [f.keyword, f.older]));
     const alt = Object.fromEntries(found.filter((f): f is NonNullable<typeof f> => f !== null).map((f) => [f.keyword, f.alt]));
-    const searches = await searchGradedSalesBatch(source, keywords, market, null, older, alt);
+    const cards = Object.fromEntries(found.flatMap((f, index) => {
+      const item = items[index]!, card = `${item.versionKey}|${item.language}|${item.market.id}`;
+      return f ? [[f.keyword, card], [f.rawKeyword, card]] : [];
+    }));
+    const charge = access.tier === "tester" ? null : chargeAccount(access.userId, cards);
+    const searches = await searchGradedSalesBatch(source, keywords, market, charge, older, alt);
     const byKeyword = new Map(keywords.map((keyword, index) => [keyword, searches[index]]));
     const references = await Promise.all(found.map((f, index) =>
       f && items[index]!.language === "english" && market ? rawReference(f.resolved.version.rawMarketUsd, market, usdToGbp) : Promise.resolve(null)));
@@ -44,9 +50,10 @@ export async function POST(request: Request) {
       if (!search) return { ok: false, error: "No search result." };
       return { ok: true, result: priceResult(f.resolved, items[index]!.language, f.keyword, search, market, rawSearch ? { keyword: f.rawKeyword, search: rawSearch, reference: references[index] } : null) };
     });
-    return Response.json({ results });
+    if (charge) for (const r of results) if (r.ok) r.result.quotaNote = null;
+    return Response.json({ results }, { headers: await allowanceHeader(access) });
   } catch (error) {
-    if (error instanceof DailyLimitError) return Response.json({ error: error.message }, { status: 429 });
+    if (error instanceof DailyLimitError) return Response.json({ error: error.message }, { status: 429, headers: await allowanceHeader(access) });
     return Response.json({ error: error instanceof Error ? error.message : "The batch search failed." }, { status: 502 });
   }
 }

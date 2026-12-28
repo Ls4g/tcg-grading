@@ -1126,7 +1126,7 @@ console.log("Mascot poses pass.");
   console.log("Price age passes.");
 }
 
-// ---- Free tier ----
+// ---- Free tier, plans and packs ----
 {
   const free = await import("../lib/freeTier.ts");
   const { DailyLimitError: Limit } = await import("../lib/dailyLimit.ts");
@@ -1146,40 +1146,110 @@ console.log("Mascot poses pass.");
   await free.setFreeTier(false);
   assert.equal(await free.freeTierOn(), false);
 
+  const acc = await import("../lib/account.ts");
+  await free.setFreeTier(true);
+  /** One charge for these cards; each card is its own search. */
+  const check = (user, cards, now, limit = 100) => acc.chargeAccount(user, Object.fromEntries(cards.map((c) => [c, c])), now, limit);
+  const take = (user, cards, now, limit) => check(user, cards, now, limit).take(cards);
+  const freeLeft = async (user, now) => (await acc.readAllowance(user, now)).free;
+
   const wed = new Date("2027-01-06T12:00:00Z");
-  const left = (now = wed) => free.freeChecksLeft("free_1", now);
+  const left = (now = wed) => freeLeft("free_1", now);
   assert.equal(await left(), 5);
-  await free.freeCheck("free_1", "a", wed, 100).take();
+  assert.deepEqual(await take("free_1", ["a"], wed), { capped: true });
   assert.equal(await left(), 4);
-  await free.freeCheck("free_1", "a", new Date("2027-01-08T12:00:00Z"), 100).take();
+  await take("free_1", ["a"], new Date("2027-01-08T12:00:00Z"));
   assert.equal(await left(), 4, "the same card again within 3 days is free");
-  const failed = free.freeCheck("free_1", "b", wed, 100);
-  await failed.take();
+  // Graded and ungraded searches for one card are one check.
+  const failed = acc.chargeAccount("free_1", { b: "b", "b raw": "b" }, wed, 100);
+  await failed.take(["b", "b raw"]);
   assert.equal(await left(), 3);
   await failed.giveBack();
   assert.equal(await left(), 4, "a failed search gives the check back");
   // Ten at once: only the four that are left go through.
-  const rush = await Promise.allSettled([..."bcdefghijk"].map((c) => free.freeCheck("free_1", c, wed, 100).take()));
+  const rush = await Promise.allSettled([..."bcdefghijk"].map((c) => take("free_1", [c], wed)));
   assert.equal(rush.filter((r) => r.status === "fulfilled").length, 4);
-  assert.ok(rush.filter((r) => r.status === "rejected").every((r) => r.reason instanceof Limit && /5 more on Monday/.test(r.reason.message)));
+  assert.ok(rush.filter((r) => r.status === "rejected").every((r) => r.reason instanceof Limit && /5 more free checks on Monday/.test(r.reason.message)));
   assert.equal(await left(), 0);
   assert.equal(await left(new Date("2027-01-10T23:59:00Z")), 0);
   assert.equal(await left(new Date("2027-01-11T00:00:00Z")), 5, "back to 5 on Monday, nothing carried over");
-  assert.equal(await free.freeChecksLeft("free_2", wed), 5, "other accounts aren't affected");
+  assert.equal(await freeLeft("free_2", wed), 5, "other accounts aren't affected");
 
   // The shared daily amount: refused without using a check.
   const thu = new Date("2027-01-14T12:00:00Z");
-  await free.freeCheck("free_3", "a", thu, 2).take();
-  await free.freeCheck("free_4", "a", thu, 2).take();
-  await assert.rejects(free.freeCheck("free_5", "a", thu, 2).take(), /across the site/);
-  assert.equal(await free.freeChecksLeft("free_5", thu), 5);
+  await take("free_3", ["a"], thu, 2);
+  await assert.rejects(take("free_5", ["a"], thu, 2), /across the site/);
+  assert.equal(await freeLeft("free_5", thu), 5);
 
-  for (let i = 0; i < free.FREE_POPULATION; i += 1) await free.takeFreePopulation("free_6", thu);
-  await assert.rejects(free.takeFreePopulation("free_6", thu), /gem rate for 10 new cards a week/);
-  assert.equal(await free.freeChecksLeft("free_6", thu), 5);
+  for (let i = 0; i < acc.FREE_POPULATION; i += 1) await acc.takePopulation("free_6", thu);
+  await assert.rejects(acc.takePopulation("free_6", thu), /gem rate for 10 new cards a week/);
+  assert.equal(await freeLeft("free_6", thu), 5);
+
+  // ---- Plans and packs ----
+  const { leftText, resetText, checksLeft } = await import("../lib/plans.ts");
+  const iso = (d) => d.toISOString().slice(0, 10);
+  const many = (n, tag) => Array.from({ length: n }, (_, i) => `${tag}${i}`);
+  assert.equal(iso(acc.addMonths(new Date("2027-01-31T10:00:00Z"), 1)), "2027-02-28");
+  assert.equal(iso(acc.addMonths(new Date("2028-02-29T10:00:00Z"), 12)), "2029-02-28");
+  // Begun on the 31st: short months don't move the day for good.
+  assert.deepEqual(Object.values(acc.planMonth("2027-01-31T10:00:00Z", new Date("2027-03-01T00:00:00Z"))).map(iso), ["2027-02-28", "2027-03-31"]);
+  assert.deepEqual(Object.values(acc.planMonth("2027-01-31T10:00:00Z", new Date("2027-03-31T10:00:00Z"))).map(iso), ["2027-03-31", "2027-04-30"]);
+  assert.deepEqual(Object.values(acc.planMonth("2027-01-31T10:00:00Z", new Date("2027-01-31T10:00:00Z"))).map(iso), ["2027-01-31", "2027-02-28"]);
+
+  const feb = new Date("2027-02-03T12:00:00Z");
+  const of = (user, now) => acc.readAllowance(user, now);
+  await acc.setPlan("pro_1", "pro", new Date("2027-04-03T12:00:00Z"), feb);
+  let a = await of("pro_1", feb);
+  assert.deepEqual([a.paid, a.free, a.plan.left, iso(new Date(a.plan.resets)), a.plan.endsBefore], [true, null, 150, "2027-03-03", false]);
+  assert.deepEqual(await take("pro_1", many(149, "p"), feb, 2), { capped: false }, "paid checks aren't held to the site's day");
+  await assert.rejects(take("pro_1", ["x", "y"], feb), /needs 2 checks and you have 1 left.*150 more on 3 Mar 2027.*Nothing was used/);
+  a = await of("pro_1", feb);
+  assert.equal(leftText(a), "1 Pro check left");
+  assert.equal(resetText(a), "Pro resets to 150 on 3 Mar 2027.");
+  // Moving up mid-month keeps the month and what's been used.
+  await acc.setPlan("pro_1", "grader", new Date("2027-04-03T12:00:00Z"), new Date("2027-02-10T12:00:00Z"));
+  a = await of("pro_1", new Date("2027-02-10T12:00:00Z"));
+  assert.deepEqual([a.plan.left, iso(new Date(a.plan.resets))], [351, "2027-03-03"]);
+  a = await of("pro_1", new Date("2027-03-03T12:00:00Z"));
+  assert.deepEqual([a.plan.left, a.plan.endsBefore], [500, true], "a new month, nothing carried over");
+  a = await of("pro_1", new Date("2027-04-03T12:00:00Z"));
+  assert.deepEqual([a.paid, a.plan, a.free], [false, null, 5], "back to the free tier when it ends");
+
+  // Packs: used after the plan, soonest to run out first, added once per payment.
+  await acc.addPack("pack_1", "old", feb);
+  await acc.addPack("pack_1", "new", new Date("2027-03-01T12:00:00Z"));
+  await acc.addPack("pack_1", "new", new Date("2027-03-01T12:00:00Z"));
+  const mar = new Date("2027-03-02T12:00:00Z");
+  a = await of("pack_1", mar);
+  assert.deepEqual([a.free, a.pack.left, iso(new Date(a.pack.expires)), checksLeft(a)], [5, 100, "2028-02-03", 105]);
+  assert.equal(leftText(a), "5 free checks + 100 pack checks left");
+  const mixed = check("pack_1", many(57, "k"), mar);
+  assert.deepEqual(await mixed.take(many(57, "k")), { capped: false });
+  const used = async () => (await acc.readAccount("pack_1", mar)).packs.map((p) => p.used);
+  assert.deepEqual(await used(), [50, 2], "5 free, then the older pack, then the newer");
+  await mixed.giveBack();
+  assert.deepEqual([await used(), await freeLeft("pack_1", mar), (await free.readShare(mar)).checks], [[0, 0], 5, 0], "all of it comes back");
+  // No free room on the site today: the pack is used instead.
+  await take("free_7", ["z"], mar, 4);
+  await take("pack_1", ["q"], mar, 4);
+  assert.deepEqual([await used(), await freeLeft("pack_1", mar)], [[1, 0], 5]);
+  a = await of("pack_1", new Date("2028-02-04T12:00:00Z"));
+  assert.equal(a.pack.left, 50, "the older pack has run out");
+  await acc.removePack("pack_1", "new", mar);
+  assert.equal((await of("pack_1", mar)).pack.left, 49);
+
+  // The last pack check keeps the tools open for a few days, with the free tier off.
+  await free.setFreeTier(false);
+  await acc.addPack("pack_2", "one", mar);
+  const twenty = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => take("pack_2", many(5, `r${i}-`), mar)));
+  assert.equal(twenty.filter((r) => r.status === "fulfilled").length, 10, "a rush can't overspend a pack");
+  a = await of("pack_2", mar);
+  assert.deepEqual([a.paid, a.pack, leftText(a), resetText(a)], [true, null, "No checks left", ""]);
+  await assert.rejects(take("pack_2", ["more"], mar), /used all your pack checks\. Cards under/);
+  assert.equal((await of("pack_2", new Date("2027-03-06T12:00:00Z"))).paid, false);
 
   await updateJson("test/update.json", () => ({ n: 1 }));
   await updateJson("test/update.json", () => null);
   assert.deepEqual(await readJson("test/update.json"), { n: 1 }, "null leaves it alone");
-  console.log("Free tier passes.");
+  console.log("Free tier, plans and packs pass.");
 }
