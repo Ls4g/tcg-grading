@@ -1116,3 +1116,19 @@ console.log("Mascot poses pass.");
   assert.equal(importVerdict([], 30, odds, 13, null, 1).label, "Not enough data");
   console.log("Importing a list passes.");
 }
+
+{
+  const { stillFresh, priceAge, oldest } = await import("../lib/priceAge.ts");
+  const now = new Date(2026, 11, 28, 9, 0);
+  const ago = (hours) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+  assert.equal(stillFresh({ rows: [1], fetchedAt: ago(71) }, now.getTime()), true);
+  assert.equal(stillFresh({ rows: [1], fetchedAt: ago(73) }, now.getTime()), false);
+  assert.equal(stillFresh({ rows: [], fetchedAt: ago(11) }, now.getTime()), true);
+  assert.equal(stillFresh({ rows: [], fetchedAt: ago(13) }, now.getTime()), false, "an empty search is retried sooner");
+  assert.equal(priceAge(ago(2), now), "today");
+  assert.equal(priceAge(ago(10), now), "yesterday", "last night is yesterday");
+  assert.equal(priceAge(ago(50), now), "2 days ago");
+  assert.equal(priceAge(ago(24 * 14), now), "14 Dec 2026");
+  assert.equal(oldest([ago(1), ago(30), ago(5)]), ago(30));
+  console.log("Price age passes.");
+}

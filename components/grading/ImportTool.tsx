@@ -8,6 +8,7 @@ import BrandMark from "@/components/BrandMark";
 import Dog from "@/components/brand/Dog";
 import type { ImportMatchResult } from "@/app/api/import/route";
 import type { BatchItemResult } from "@/app/api/batch/route";
+import { oldest, priceAge } from "@/lib/priceAge";
 import { csvCell, IMPORT_MATCH_CHUNK, IMPORT_MAX_LINES, parseFile, parsePasted, type ImportedList, type ImportLine } from "@/lib/importList";
 import { importVerdict, type ImportVerdict } from "@/lib/importVerdict";
 import type { GradeOdds } from "@/lib/tcgGrading/advice";
@@ -150,7 +151,7 @@ export default function ImportTool({ cardsPerDay }: { cardsPerDay: number }) {
     setBusy({ what: "price", done: 0, total: queue.length }); setError("");
     let limit = "", waiting = 0;
     // One card per request: the day's limit then stops exactly where it should, and
-    // cards checked in the last 12 hours still come through after it's reached.
+    // cards checked in the last 3 days still come through after it's reached.
     for (const row of queue) {
       if (stop.current) break;
       let result: Priced | null = null;
@@ -208,15 +209,16 @@ export default function ImportTool({ cardsPerDay }: { cardsPerDay: number }) {
     const ok = "psa" in p;
     const ready = ok && (market === "us" || usdToGbp || costs.psa != null);
     const verdict: ImportVerdict = ready ? importVerdict(p.psa, p.raw, odds, costs.sellFeePct, costs.psa, market === "uk" ? usdToGbp ?? 1 : 1) : { label: "Not enough data", amount: null };
-    return { row, card: cardOf(row)!, version: versionOf(row)!, raw: ok ? p.raw : null, error: ok ? "" : p.error, grades: [7, 8, 9, 10].map((g) => (ok ? p.psa.find((b) => b.grade === g) ?? null : null)), verdict, guessed: condition === PSA_ODDS && !own };
+    return { row, card: cardOf(row)!, version: versionOf(row)!, raw: ok ? p.raw : null, at: ok ? p.at : "", error: ok ? "" : p.error, grades: [7, 8, 9, 10].map((g) => (ok ? p.psa.find((b) => b.grade === g) ?? null : null)), verdict, guessed: condition === PSA_ODDS && !own };
   }).sort((a, b) => (b.verdict.amount ?? -Infinity) - (a.verdict.amount ?? -Infinity));
   const rawTotal = table.reduce((sum, t) => sum + (t.raw ?? 0) * t.row.quantity, 0);
+  const dates = table.flatMap((t) => (t.at ? [t.at] : []));
   const worth = table.filter((t) => t.verdict.label === "Grade" || t.verdict.label === "Maybe grade");
 
   function download() {
     const code = MARKETS[market].currency;
-    const head = ["Card", "Number", "Set", "Version", "Quantity", `Ungraded (${code})`, ...[7, 8, 9, 10].flatMap((g) => [`PSA ${g} (${code})`, `PSA ${g} sales`]), "Verdict", `Expected gain from grading (${code})`, "Your price"];
-    const body = table.map((t) => [t.card.name, t.card.number, t.card.setName, t.version.label, t.row.quantity, t.raw && Math.round(t.raw * 100) / 100, ...t.grades.flatMap((b) => [b && Math.round(b.median * 100) / 100, b?.count ?? 0]), t.error || t.verdict.label, t.verdict.amount && Math.round(t.verdict.amount), t.row.yourPrice]);
+    const head = ["Card", "Number", "Set", "Version", "Quantity", `Ungraded (${code})`, ...[7, 8, 9, 10].flatMap((g) => [`PSA ${g} (${code})`, `PSA ${g} sales`]), "Verdict", `Expected gain from grading (${code})`, "Your price", "Prices from"];
+    const body = table.map((t) => [t.card.name, t.card.number, t.card.setName, t.version.label, t.row.quantity, t.raw && Math.round(t.raw * 100) / 100, ...t.grades.flatMap((b) => [b && Math.round(b.median * 100) / 100, b?.count ?? 0]), t.error || t.verdict.label, t.verdict.amount && Math.round(t.verdict.amount), t.row.yourPrice, t.at.slice(0, 10)]);
     const url = URL.createObjectURL(new Blob([`\uFEFF${[head, ...body].map((line) => line.map(csvCell).join(",")).join("\r\n")}`], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url; link.download = "slabrador-list.csv"; link.click();
@@ -280,7 +282,7 @@ export default function ImportTool({ cardsPerDay }: { cardsPerDay: number }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-extrabold">Your prices</h2>
-              <p className="text-sm text-[var(--muted)]">{plural(table.length, "line")} priced. Ungraded total about {money(rawTotal)}. {worth.length} worth grading.</p>
+              <p className="text-sm text-[var(--muted)]">{plural(table.length, "line")} priced. Ungraded total about {money(rawTotal)}. {worth.length} worth grading.{dates.length > 0 && ` Oldest prices: ${priceAge(oldest(dates))}.`}</p>
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-xs"><span className="block text-[var(--muted)]">Condition of these cards</span>

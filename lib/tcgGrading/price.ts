@@ -1,6 +1,7 @@
 // Server-side glue: card version + sold rows -> judged listings and buckets.
 // Shared by the single-card and batch routes so both return the same shape.
 
+import { oldest } from "../priceAge.ts";
 import { historySearchBase, rawSearchKeyword, resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
 import { applySaleWindow, bucketByGrade, dropFarBelowRaw, dropPriceOutliers, dropRepeatSlabs, judgeListing, OLDER_SALES_DAYS, rawLooksRight, referenceLooksWrong, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
 import { marketFrom, type Market, type MarketId } from "./market.ts";
@@ -102,7 +103,8 @@ export function priceResult(
     market: market.id,
     currency: market.currency,
     keyword,
-    fetchedAt: search.fetchedAt,
+    // The older of the two searches, so the date shown never flatters the prices.
+    fetchedAt: rawSearch ? oldest([search.fetchedAt, rawSearch.search.fetchedAt]) : search.fetchedAt,
     cached: search.cached,
     historyCount: search.history.length,
     quotaNote: search.quotaNote,

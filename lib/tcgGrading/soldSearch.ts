@@ -4,13 +4,14 @@
 // capped by item count AND a dollar ceiling, refuses to start when the monthly
 // budget is nearly gone, and every result is saved:
 //
-//   sales/<hash>.json    the latest fetch for a keyword (served for 12 hours)
+//   sales/<hash>.json    the latest fetch for a keyword (served for 3 days, see priceAge.ts)
 //   history/<hash>.json  every listing ever seen for that keyword, by item id
 //
 // The history is the point. eBay only shows 90 days; this keeps growing.
 
 import { APIFY_SOLD_ACTOR, APIFY_USD_PER_LISTING, hasSearchReserve, readApifyBudget } from "../apifyBudget.ts";
 import { claimDailyLookups } from "../dailyLimit.ts";
+import { stillFresh } from "../priceAge.ts";
 import { keyFor, readJson, writeJson } from "../store.ts";
 import { MARKETS, storeKeyFor, usdToGbpByDate, type Market } from "./market.ts";
 import { judgeListing, type CardTarget, type SoldRow } from "./listings.ts";
@@ -21,7 +22,6 @@ export const GRADING_RESULTS = 80;
 /** Ceiling per keyword: every listing at $0.002, plus 10% headroom. */
 export const GRADING_MAX_CHARGE_USD = Math.round(GRADING_RESULTS * APIFY_USD_PER_LISTING * 1.1 * 100) / 100;
 export const GRADING_SEARCH_DAYS = 90;
-export const CACHE_HOURS = 12;
 /** Cards per paid batch run. Keeps one run's ceiling at $2. */
 export const BATCH_MAX_KEYWORDS = 10;
 
@@ -99,7 +99,7 @@ async function compsniperSearch(key: string, keyword: string, market: Market): P
 }
 
 function isFresh(snapshot: Snapshot | null): snapshot is Snapshot {
-  return Boolean(snapshot && Date.now() - Date.parse(snapshot.fetchedAt) < CACHE_HOURS * 3_600_000);
+  return Boolean(snapshot && stillFresh(snapshot));
 }
 
 function rowId(row: SoldRow) {

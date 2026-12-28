@@ -32,11 +32,11 @@ Anyone can create an account (Clerk). Lookups open only after the account redeem
 - **Binder mode.** Up to 10 cards, each with its own condition and ungraded value, sorted into grade / sell raw / not enough data with totals.
 - **Repeat slabs counted once.** Cert numbers are read from titles; the same slab sold twice is one data point.
 - **Grading fees and waits** from `lib/tcgGrading/gradingFees.ts`, each with its source and check date (PSA from PSA's own announcements; CGC/BGS as reported ranges, never pre-filled).
-- **Every lookup is saved** (Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, otherwise memory): results are served from the store for 12 hours, and every listing ever seen is kept in `history/` so a price history builds up beyond eBay's 90-day window.
+- **Every lookup is saved** (Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, otherwise memory): results are served from the store for 3 days, and every listing ever seen is kept in `history/` so a price history builds up beyond eBay's 90-day window.
 
 ## Cost
 
-With `COMPSNIPER_API_KEY`: one request per card looked up, whatever the number of listings (up to 240, with the real accepted Best Offer price where CompSniper finds it). The free plan includes 100 requests a month; paid plans start at $9 for 2,000 (about $0.005 per lookup). Repeat lookups of the same card within 12 hours are served from the store and cost nothing.
+With `COMPSNIPER_API_KEY`: one request per card looked up, whatever the number of listings (up to 240, with the real accepted Best Offer price where CompSniper finds it). The free plan includes 100 requests a month; paid plans start at $9 for 2,000 (about $0.005 per lookup). Repeat lookups of the same card within 3 days are served from the store and cost nothing.
 
 Apify fallback: one capped run, up to 80 listings at $0.002 each (at most $0.16), refused when the Apify account is nearly out of monthly credit.
 

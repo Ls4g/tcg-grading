@@ -1,6 +1,6 @@
 // Caps on NEW sold-price lookups per day (UTC), so one evening can't use up the
 // month's data allowance: one cap for the whole site, and one per account so a
-// single person can't use the site's whole day. Lookups served from the 12-hour
+// single person can't use the site's whole day. Lookups served from the 3-day
 // cache don't count. Set DAILY_LOOKUP_LIMIT / USER_DAILY_LOOKUP_LIMIT to change them.
 
 import { readJson, writeJson } from "./store.ts";
@@ -32,7 +32,7 @@ function day(now: Date) {
   return now.toISOString().slice(0, 10);
 }
 
-const RESET = "Cards looked up in the last 12 hours still work, and the limit resets at midnight UTC.";
+const RESET = "Cards looked up in the last 3 days still work, and the limit resets at midnight UTC.";
 
 /**
  * Reserves `count` lookups for today, or throws DailyLimitError when that

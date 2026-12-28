@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   try {
     const found = await resolveRequest(item);
     if (!found) return Response.json({ error: "That card version could not be found at its source." }, { status: 404 });
-    // Graded and ungraded sales for the card, both cached for 12 hours.
+    // Graded and ungraded sales for the card, both kept for 3 days.
     const [search, rawSearch] = await searchGradedSalesBatch(source, [found.keyword, found.rawKeyword], item.market, limitedUserId(access), { [found.keyword]: found.older }, { [found.keyword]: found.alt });
     const reference = item.language === "english" ? await rawReference(found.resolved.version.rawMarketUsd, item.market, usdToGbp) : null;
     const result = priceResult(found.resolved, item.language, found.keyword, search, item.market, { keyword: found.rawKeyword, search: rawSearch, reference });

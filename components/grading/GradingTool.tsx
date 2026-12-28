@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- card images come from the card APIs' own CDNs */
 
+import { PRICE_DAYS, priceAge } from "@/lib/priceAge";
 import { UserButton } from "@clerk/nextjs";
 import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
@@ -915,14 +916,14 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
 
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-4">
             <button type="button" onClick={getPrices} disabled={pricing || !versionKey || oddsBroken} className={button}>
-              {sales ? "Refresh sold prices" : "Get graded sold prices"}
+              {sales ? "Get prices again" : "Get graded sold prices"}
             </button>
             {oddsBroken && <p role="alert" className="w-full text-sm font-bold" style={{ color: "var(--bad)" }}>{oddsFixText}</p>}
             <button type="button" onClick={addToBatch} disabled={!versionKey || inBatch || batch.length >= BATCH_MAX} className={quiet}>
               {inBatch ? "In batch ✓" : batch.length >= BATCH_MAX ? `Batch full (${BATCH_MAX})` : "+ Add to batch"}
             </button>
           </div>
-          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales from eBay&apos;s sold history (up to 12 months), marked &ldquo;older sale&rdquo;. For US prices we also add Alt&apos;s record of the card (sales from eBay, Goldin, PWCC and more, marked &ldquo;via Alt&rdquo;) when we can confirm it&apos;s the same version. Each new search uses one paid data request; looking up the same card again within 12 hours is free.</p>
+          <p className="mt-2 text-xs text-[var(--muted)]">Searches eBay sold listings from the last 90 days. Grades with fewer than 3 recent sales also use older sales from eBay&apos;s sold history (up to 12 months), marked &ldquo;older sale&rdquo;. For US prices we also add Alt&apos;s record of the card (sales from eBay, Goldin, PWCC and more, marked &ldquo;via Alt&rdquo;) when we can confirm it&apos;s the same version. Each new search uses one paid data request; prices are kept for {PRICE_DAYS} days, so the same card is free until then.</p>
         </section>
       )}
 
@@ -950,7 +951,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
           {savedAt && (
             <p className="rounded-2xl border-2 border-[var(--sun)] bg-[var(--surface)] px-4 py-3 text-sm">
               <strong>Saved check from {new Date(savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.</strong>{" "}
-              These are the sales as they were then. Tap &ldquo;Refresh sold prices&rdquo; for the latest.
+              These are the sales as they were then. Tap &ldquo;Get prices again&rdquo; for the latest.
             </p>
           )}
           {(() => {
@@ -964,6 +965,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
                 <p className="text-sm font-extrabold" style={{ color: tone === "good" ? toneColor.good : tone === "bad" ? toneColor.bad : toneColor.thin }}>
                   Our call:
                 </p>
+                <p className="text-xs text-[var(--muted)]">Prices from {priceAge(sales.fetchedAt)}</p>
                 <p className={`mt-1 font-extrabold leading-tight tracking-tight sm:text-4xl ${advice.headline.action.length > 26 ? "text-2xl" : "text-3xl"}`}>
                   <span className="font-display">{advice.headline.action}</span>
                 </p>
@@ -1338,7 +1340,7 @@ export default function GradingTool({ isAdmin = false }: { isAdmin?: boolean }) 
               ))}
             </ul>
           )}
-          {!ranked && <p className="mt-2 text-xs text-[var(--muted)]">One search for every card not checked in the last 12 hours. Grading costs come from step 3.</p>}
+          {!ranked && <p className="mt-2 text-xs text-[var(--muted)]">One search for every card not checked in the last {PRICE_DAYS} days. Grading costs come from step 3.</p>}
 
           {ranked && binderSummary && (
             <div className="mt-4 space-y-4">

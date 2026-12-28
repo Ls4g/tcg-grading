@@ -76,6 +76,7 @@ export default function HowItWorksPage() {
             </ul>}>
             <ul>
               <li><strong>Last 90 days</strong>, up to 12 months if sales are thin.</li>
+              <li><strong>Up to 3 days old:</strong> we look up a card&apos;s sales again after 3 days. Each result says when its prices are from.</li>
               <li>Each grade on its own: PSA 10, CGC 9.5, BGS 9 and so on.</li>
               <li><strong>US prices also use Alt</strong>, which adds auction houses. Marked &ldquo;via Alt&rdquo;.</li>
               <li><strong>Every sale has a link</strong>, so you can check it.</li>

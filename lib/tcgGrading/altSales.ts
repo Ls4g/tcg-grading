@@ -21,11 +21,10 @@
 
 import { keyFor, readJson, writeJson } from "../store.ts";
 import type { ResolvedVersion } from "./cards.ts";
+import { stillFresh } from "../priceAge.ts";
 import { ENGLISH, JAPANESE, judgeListing, nameWords, OTHER_LANGUAGES, placingIn, variantTagsIn, type CardTarget, type SoldRow } from "./listings.ts";
 
 const ALT_API = "https://api.compsniper.com/v1/alt";
-/** Sales per card are refreshed at most this often (1 request each time). */
-export const ALT_SALES_REFRESH_HOURS = 24;
 /** How far back Alt sales are read. The 90-day window and older-sale rules still apply. */
 export const ALT_SALES_DAYS = 365;
 /** A failed match is retried after this long (Alt adds cards). */
@@ -222,7 +221,8 @@ async function altGet<T>(key: string, path: string, params: Record<string, strin
 async function fetchSales(key: string, card: AltCard, requests: Requests): Promise<AltSale[]> {
   const saveKey = await keyFor("alt-sales", card.assetId);
   const saved = await readJson<SavedSales>(saveKey);
-  if (saved && Date.now() - Date.parse(saved.fetchedAt) < ALT_SALES_REFRESH_HOURS * 3_600_000) return saved.sales;
+  // 1 request each time, so reused as long as the eBay sales are.
+  if (saved && stillFresh({ rows: saved.sales, fetchedAt: saved.fetchedAt })) return saved.sales;
   const since = new Date(Date.now() - ALT_SALES_DAYS * 86_400_000).toISOString().slice(0, 10);
   const data = await altGet<{ items?: AltSale[] }>(key, "sales", { assetId: card.assetId, soldAfter: since, count: "1000" }, requests);
   const sales = Array.isArray(data.items) ? data.items : [];
