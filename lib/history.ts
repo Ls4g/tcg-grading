@@ -4,8 +4,10 @@
 
 import { del } from "@vercel/blob";
 import type { PriceResult } from "./tcgGrading/price.ts";
-import { readJson, storeKind, writeJson } from "./store.ts";
+import { FAVOURITE_MAX } from "./plans.ts";
+import { readJson, storeKind, updateJson, writeJson } from "./store.ts";
 
+/** Checks kept, not counting favourites: those never drop off. */
 export const HISTORY_MAX = 50;
 
 export type HistoryEntry = {
@@ -24,6 +26,8 @@ export type HistoryEntry = {
   /** Up to three headline grades (10s first), for the list. */
   top: Array<{ label: string; median: number; count: number }>;
   rawMedian: number | null;
+  /** A favourite. */
+  star?: boolean;
 };
 
 function folder(userId: string) {
@@ -62,25 +66,51 @@ async function remove(keys: string[]) {
   await del(keys).catch(() => {});
 }
 
+const indexKey = (userId: string) => `${folder(userId)}/index.json`;
+
+/** Changes the list safely (a star and a new check can land together), then deletes the results it no longer lists. */
+async function changeList(userId: string, change: (old: HistoryEntry[]) => HistoryEntry[] | null): Promise<void> {
+  let dropped: HistoryEntry[] = [];
+  await updateJson<HistoryEntry[]>(indexKey(userId), (saved) => {
+    const old = Array.isArray(saved) ? saved : [], next = change(old);
+    dropped = next ? old.filter((e) => !next.some((n) => n.id === e.id)) : [];
+    return next;
+  });
+  await remove(dropped.map((e) => `${folder(userId)}/${e.id}.json`));
+}
+
+/** The newest `max` checks, plus every favourite, in their saved order. */
+export function latest(entries: HistoryEntry[], max: number): HistoryEntry[] {
+  let n = 0;
+  return entries.filter((e) => e.star || ++n <= max);
+}
+
 /**
  * Adds a check to the top of the account's list. Checking the same version
- * in the same market again replaces its old entry rather than adding a copy.
+ * in the same market again replaces its old entry rather than adding a copy,
+ * and a favourite stays one.
  */
 export async function recordHistory(userId: string, result: PriceResult, now = new Date()): Promise<void> {
   const id = `${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const entry = historyEntry(result, id, now.toISOString());
-  const old = await readHistory(userId);
   const same = (e: HistoryEntry) => e.versionKey === entry.versionKey && e.language === entry.language && e.market === entry.market;
-  const kept = old.filter((e) => !same(e));
-  const next = [entry, ...kept].slice(0, HISTORY_MAX);
   await writeJson(`${folder(userId)}/${id}.json`, result);
-  await writeJson(`${folder(userId)}/index.json`, next);
-  const dropped = old.filter((e) => !next.some((n) => n.id === e.id));
-  await remove(dropped.map((e) => `${folder(userId)}/${e.id}.json`));
+  await changeList(userId, (old) => latest([old.some((e) => same(e) && e.star) ? { ...entry, star: true } : entry, ...old.filter((e) => !same(e))], HISTORY_MAX));
 }
 
+/** Stars or unstars one saved check. */
+export async function setFavourite(userId: string, id: string, star: boolean): Promise<"ok" | "gone" | "full"> {
+  let outcome: "ok" | "gone" | "full" = "ok";
+  await changeList(userId, (old) => {
+    const entry = old.find((e) => e.id === id);
+    outcome = !entry ? "gone" : star && !entry.star && old.filter((e) => e.star).length >= FAVOURITE_MAX ? "full" : "ok";
+    if (outcome !== "ok") return null;
+    return latest(old.map((e) => (e.id === id ? { ...e, star: star || undefined } : e)), HISTORY_MAX);
+  });
+  return outcome;
+}
+
+/** Deletes every saved check except the favourites. */
 export async function clearHistory(userId: string): Promise<void> {
-  const old = await readHistory(userId);
-  await writeJson(`${folder(userId)}/index.json`, []);
-  await remove(old.map((e) => `${folder(userId)}/${e.id}.json`));
+  await changeList(userId, (old) => old.filter((e) => e.star));
 }

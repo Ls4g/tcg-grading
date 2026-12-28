@@ -799,7 +799,28 @@ console.log("Alt sales pass.");
   assert.equal(entry.image, "dallas.png");
   assert.equal(entry.rawMedian, 120);
   assert.equal(historyEntry({ ...result, raw: { median: 5, check: { ok: false, why: "x" } } }, "b", "t").rawMedian, null);
-  console.log("Your checks pass.");
+  // Favourites: never pushed out, kept when the card is checked again, and safe from "Clear all".
+  const h = await import("../lib/history.ts");
+  const { FAVOURITE_MAX } = await import("../lib/plans.ts");
+  const price = (key) => h.recordHistory("fav_1", { ...result, version: { ...result.version, key } });
+  const list = () => h.readHistory("fav_1");
+  await price("keep");
+  assert.equal(await h.setFavourite("fav_1", (await list())[0].id, true), "ok");
+  for (let i = 0; i < h.HISTORY_MAX + 5; i += 1) await price(`v${i}`);
+  let saved = await list();
+  assert.deepEqual([saved.length, saved.at(-1).versionKey, saved.at(-1).star], [h.HISTORY_MAX + 1, "keep", true]);
+  assert.equal(h.latest(saved, 10).length, 11, "a free account sees its last 10 and any favourites");
+  await price("keep");
+  saved = await list();
+  assert.deepEqual([saved.length, saved[0].versionKey, saved[0].star], [h.HISTORY_MAX + 1, "keep", true]);
+  assert.equal(await h.setFavourite("fav_1", "nope", true), "gone");
+  for (const e of saved.slice(1, FAVOURITE_MAX)) assert.equal(await h.setFavourite("fav_1", e.id, true), "ok");
+  assert.equal(await h.setFavourite("fav_1", saved[FAVOURITE_MAX].id, true), "full");
+  assert.equal(await h.setFavourite("fav_1", saved[1].id, false), "ok");
+  await h.clearHistory("fav_1");
+  saved = await list();
+  assert.ok(saved.length === FAVOURITE_MAX - 1 && saved.every((e) => e.star));
+  console.log("Your checks and favourites pass.");
 }
 
 // "X or better" only when every grade from the top down to X makes money.

@@ -4,6 +4,8 @@
 export const FREE_CHECKS = 5;
 /** Saved checks a free account sees. The rest stay saved, for when it upgrades. */
 export const FREE_HISTORY = 10;
+/** Cards an account can star. Paid plans, packs and testers only. */
+export const FAVOURITE_MAX = 50;
 
 export type PlanId = "pro" | "grader";
 export const PLANS: Record<PlanId, { name: string; checks: number }> = {

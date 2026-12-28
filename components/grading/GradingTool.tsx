@@ -82,6 +82,46 @@ function toOdds(text: Record<OddsGrade, string>): GradeOdds | null {
 /** Saved checks on the home page before "Show all"; even, to fill two columns. */
 const HISTORY_SHOWN = 6;
 
+function Star({ on, size }: { on: boolean; size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.5l6.4-.9z" fill={on ? "var(--sun)" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>;
+}
+
+/** One saved check. onStar is null when the account can't add favourites. */
+function SavedCard({ entry, opening, onOpen, onStar }: { entry: HistoryEntry; opening: string; onOpen: (entry: HistoryEntry) => void; onStar: ((entry: HistoryEntry) => void) | null }) {
+  const symbol = MARKETS[entry.market]?.symbol ?? "$";
+  return (
+    <li className="relative">
+      <button type="button" onClick={() => onOpen(entry)} disabled={Boolean(opening)}
+        className="flex h-full w-full items-center gap-4 rounded-3xl border-2 border-[var(--ink)] bg-[var(--surface)] p-3 text-left transition hover:shadow-[4px_4px_0_var(--ink)] disabled:opacity-60">
+        {entry.image ? <img src={entry.image} alt="" loading="lazy" className="h-28 w-20 shrink-0 rounded-lg object-contain" /> : <span className="h-28 w-20 shrink-0 rounded-lg bg-[var(--bg)]" />}
+        <span className="min-w-0 flex-1">
+          <span className={`block ${onStar ? "pr-9" : ""}`}>
+            <span className="font-display block truncate text-lg font-extrabold leading-tight">{entry.name}</span>
+            <span className="block truncate text-xs text-[var(--muted)]">{entry.number} · {entry.versionLabel}</span>
+          </span>
+          <span className="mt-2 block space-y-0.5">
+            {entry.top.length ? entry.top.map((t) => (
+              <span key={t.label} className="flex items-baseline gap-2 text-sm tabular-nums">
+                <span className="w-16 shrink-0 font-bold">{t.label}</span>
+                <span className="font-extrabold">{fmt(t.median, symbol)}</span>
+                <span className="truncate text-xs text-[var(--muted)]">{t.count} sale{t.count === 1 ? "" : "s"}</span>
+              </span>
+            )) : <span className="block text-sm text-[var(--muted)]">No graded sales found</span>}
+          </span>
+          <span className="mt-2 block truncate text-xs text-[var(--muted)]">
+            {opening === entry.id ? "Opening…" : `${MARKETS[entry.market]?.label ?? entry.market} · ${new Date(entry.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
+          </span>
+        </span>
+      </button>
+      {onStar && (
+        <button type="button" onClick={() => onStar(entry)} aria-pressed={Boolean(entry.star)} aria-label={`Favourite ${entry.name} ${entry.number}`} className="absolute right-1.5 top-1.5 grid h-11 w-11 place-items-center rounded-full">
+          <Star on={Boolean(entry.star)} size={24} />
+        </button>
+      )}
+    </li>
+  );
+}
+
 /** Brings a message into view when it appears: the button that caused it can be a long way below. */
 function useShowMe<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -367,9 +407,27 @@ export default function GradingTool({ isAdmin = false, allowance: given = null }
   }
 
   async function clearSaved() {
-    if (!window.confirm("Delete all your saved checks? This can't be undone.")) return;
+    if (!window.confirm(`Delete all your saved checks?${favourites.length ? " Your favourites stay." : ""} This can't be undone.`)) return;
     await fetch("/api/history", { method: "DELETE" }).catch(() => {});
-    setHistory([]);
+    setHistory(favourites);
+  }
+
+  const favourites = (history ?? []).filter((e) => e.star);
+  const others = (history ?? []).filter((e) => !e.star);
+  // The saved check for the result on screen, so it can be starred from there.
+  const shown = sales && history?.find((e) => e.versionKey === sales.version.key && e.language === sales.language && e.market === sales.market);
+
+  async function toggleStar(entry: HistoryEntry) {
+    const star = !entry.star;
+    const show = (on: boolean) => setHistory((list) => list && list.map((e) => (e.id === entry.id ? { ...e, star: on } : e)));
+    setError(""); show(star);
+    try {
+      const response = await fetch("/api/history", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: entry.id, star }) });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error);
+    } catch (err) {
+      show(!star);
+      setError((err instanceof Error && err.message) || "Couldn't save that. Try again.");
+    }
   }
 
   // One Piece versions have their own artwork (parallel, promo...), so each
@@ -752,45 +810,29 @@ export default function GradingTool({ isAdmin = false, allowance: given = null }
         )}
       </section>
 
-      {!card && history && history.length > 0 && (
+      {!card && favourites.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-2xl font-extrabold">Favourites</h2>
+          <p className="mb-4 mt-1 text-sm text-[var(--muted)]">These stay here until you take them off. Open one and tap &ldquo;Get prices again&rdquo; to update it.</p>
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {favourites.map((entry) => <SavedCard key={entry.id} entry={entry} opening={opening} onOpen={openSaved} onStar={toggleStar} />)}
+          </ul>
+        </section>
+      )}
+
+      {!card && others.length > 0 && (
         <section className="mt-10">
           <div className="mb-1 flex items-baseline justify-between gap-3">
             <h2 className="text-2xl font-extrabold">Your checks</h2>
             <button type="button" onClick={clearSaved} className="text-xs font-bold text-[var(--muted)] underline">Clear all</button>
           </div>
-          <p className="mb-4 text-sm text-[var(--muted)]">{isFree ? `The last ${FREE_HISTORY} cards you price are saved here.` : "Every card you price is saved here."} Opening one is free: it shows the sales as they were then.</p>
+          <p className="mb-4 text-sm text-[var(--muted)]">{isFree ? `The last ${FREE_HISTORY} cards you price are saved here.` : "Every card you price is saved here. Tap the star to keep one for good."} Opening one is free: it shows the sales as they were then.</p>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {(historyAll ? history : history.slice(0, HISTORY_SHOWN)).map((entry) => {
-              const symbol = MARKETS[entry.market]?.symbol ?? "$";
-              return (
-                <li key={entry.id}>
-                  <button type="button" onClick={() => openSaved(entry)} disabled={Boolean(opening)}
-                    className="flex h-full w-full items-center gap-4 rounded-3xl border-2 border-[var(--ink)] bg-[var(--surface)] p-3 text-left transition hover:-translate-y-0.5 hover:shadow-[4px_4px_0_var(--ink)] disabled:opacity-60">
-                    {entry.image ? <img src={entry.image} alt="" loading="lazy" className="h-28 w-20 shrink-0 rounded-lg object-contain" /> : <span className="h-28 w-20 shrink-0 rounded-lg bg-[var(--bg)]" />}
-                    <span className="min-w-0 flex-1">
-                      <span className="font-display block truncate text-lg font-extrabold leading-tight">{entry.name}</span>
-                      <span className="block truncate text-xs text-[var(--muted)]">{entry.number} · {entry.versionLabel}</span>
-                      <span className="mt-2 block space-y-0.5">
-                        {entry.top.length ? entry.top.map((t) => (
-                          <span key={t.label} className="flex items-baseline gap-2 text-sm tabular-nums">
-                            <span className="w-16 shrink-0 font-bold">{t.label}</span>
-                            <span className="font-extrabold">{fmt(t.median, symbol)}</span>
-                            <span className="truncate text-xs text-[var(--muted)]">{t.count} sale{t.count === 1 ? "" : "s"}</span>
-                          </span>
-                        )) : <span className="block text-sm text-[var(--muted)]">No graded sales found</span>}
-                      </span>
-                      <span className="mt-2 block truncate text-xs text-[var(--muted)]">
-                        {opening === entry.id ? "Opening…" : `${MARKETS[entry.market]?.label ?? entry.market} · ${new Date(entry.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {(historyAll ? others : others.slice(0, HISTORY_SHOWN)).map((entry) => <SavedCard key={entry.id} entry={entry} opening={opening} onOpen={openSaved} onStar={isFree ? null : toggleStar} />)}
           </ul>
-          {history.length > HISTORY_SHOWN && (
+          {others.length > HISTORY_SHOWN && (
             <button type="button" onClick={() => setHistoryAll((v) => !v)} className="mt-4 text-sm font-bold underline">
-              {historyAll ? "Show fewer" : `Show all ${history.length}`}
+              {historyAll ? "Show fewer" : `Show all ${others.length}`}
             </button>
           )}
         </section>
@@ -995,6 +1037,11 @@ export default function GradingTool({ isAdmin = false, allowance: given = null }
                   Our call:
                 </p>
                 <p className="text-xs text-[var(--muted)]">Prices from {priceAge(sales.fetchedAt)}</p>
+                {shown && (shown.star || !isFree) && (
+                  <button type="button" onClick={() => toggleStar(shown)} aria-pressed={Boolean(shown.star)} className="mb-1 mt-2 inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--ink)] px-3 py-1.5 text-sm font-bold">
+                    <Star on={Boolean(shown.star)} size={18} />{shown.star ? "Favourite" : "Add to favourites"}
+                  </button>
+                )}
                 <p className={`mt-1 font-extrabold leading-tight tracking-tight sm:text-4xl ${advice.headline.action.length > 26 ? "text-2xl" : "text-3xl"}`}>
                   <span className="font-display">{advice.headline.action}</span>
                 </p>
