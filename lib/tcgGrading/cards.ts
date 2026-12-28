@@ -656,7 +656,8 @@ export function targetFor(resolved: ResolvedVersion, language: "english" | "japa
     ? [card.number.split("/")[0], Number(card.number.split("/")[1])]
     : [card.number, null];
   return { game: card.game, name: card.name, number, printedTotal, variantTags: version.variantTags, language, mustMention: version.mustMention ?? [], currency, rarity: card.rarity, identityWords: version.identityWords ?? [], otherVersions: version.otherVersions ?? [], rawUsd: version.rawMarketUsd, pricier: version.pricier ?? [],
-    promoPrefix: promo?.prefix ?? null, placing: version.placing ?? null, looseTags: version.looseTags ?? [] };
+    promoPrefix: promo?.prefix ?? null, placing: version.placing ?? null, looseTags: version.looseTags ?? [],
+    holo: card.game === "pokemon" && /^(?:Unlimited |1st Edition )?Holo$/.test(version.label) };
 }
 
 /** A Black Star promo's number in parts: "SVP 056" -> SVP + 056, "SWSH050" -> SWSH + 050, Wizards "4" -> "" + 4. */
@@ -702,7 +703,7 @@ const TAG_SEARCH_TERMS: Record<string, string[]> = {
   "dusk-ball": ["dusk ball"],
   "energy-pattern": ["energy"],
   "rocket-pattern": ["rocket"],
-  reprint: ["celebrations", "classic collection", "anniversary"],
+  reprint: ["celebrations", "classic collection", "anniversary", "evolutions"],
 };
 const LABEL_STOP_WORDS = new Set(["alternate", "art", "parallel", "promo", "pack", "card", "cards", "set", "the", "and", "of", "vol", "version", "edition", "base", "typed"]);
 

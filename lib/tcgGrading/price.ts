@@ -2,7 +2,7 @@
 // Shared by the single-card and batch routes so both return the same shape.
 
 import { historySearchBase, rawSearchKeyword, resolveVersion, soldSearchKeyword, targetFor, type ResolvedVersion } from "./cards.ts";
-import { applySaleWindow, bucketByGrade, dropFarBelowRaw, dropPriceOutliers, dropRepeatSlabs, judgeListing, OLDER_SALES_DAYS, rawLooksRight, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
+import { applySaleWindow, bucketByGrade, dropFarBelowRaw, dropPriceOutliers, dropRepeatSlabs, judgeListing, OLDER_SALES_DAYS, rawLooksRight, referenceLooksWrong, summarizeRaw, type GradeBucket, type ListingVerdict, type RawSummary } from "./listings.ts";
 import { marketFrom, type Market, type MarketId } from "./market.ts";
 import { GRADING_SEARCH_DAYS, type SoldSearchOutcome } from "./soldSearch.ts";
 import type { AltMatch } from "./altSales.ts";
@@ -53,7 +53,12 @@ export function parsePriceRequest(input: unknown): PriceRequest | null {
   };
 }
 
-function rawPart(keyword: string, reference: number | null, verdicts: ListingVerdict[], buckets: GradeBucket[]): NonNullable<PriceResult["raw"]> {
+/** Sets from before Sword & Shield, where modern chase-card fakes aren't the norm. */
+const olderPokemon = (card: ResolvedVersion["card"]) => card.game === "pokemon" && !/^(?:swsh|sv|me|A\d|P-)/.test(card.id);
+
+function rawPart(card: ResolvedVersion["card"], keyword: string, given: number | null, verdicts: ListingVerdict[], buckets: GradeBucket[]): NonNullable<PriceResult["raw"]> {
+  const own = summarizeRaw(verdicts, null);
+  const reference = referenceLooksWrong(own.median, own.count, given, olderPokemon(card)) ? null : given;
   const summary = summarizeRaw(verdicts, reference);
   const ten = buckets.filter((b) => b.grade === 10 && b.label === `${b.company} 10`).sort((a, b) => b.median - a.median)[0]?.median ?? null;
   return { keyword, reference, ...summary, check: rawLooksRight(summary.median, reference, ten) };
@@ -105,7 +110,7 @@ export function priceResult(
     altWhy: search.altWhy ?? null,
     buckets,
     listings,
-    raw: rawSearch ? rawPart(rawSearch.keyword, rawSearch.reference ?? null, rawSearch.search.history.map((row) => {
+    raw: rawSearch ? rawPart(resolved.card, rawSearch.keyword, rawSearch.reference ?? null, rawSearch.search.history.map((row) => {
       const verdict = judgeListing(target, row, "raw");
       if (verdict.used && verdict.soldDate && verdict.soldDate < since) {
         return { ...verdict, used: false, reason: `older than ${GRADING_SEARCH_DAYS} days (kept in history)` };

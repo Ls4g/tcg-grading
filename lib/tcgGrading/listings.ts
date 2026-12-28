@@ -80,6 +80,8 @@ export type CardTarget = {
   promoPrefix?: string | null;
   /** Tournament prize level, when one event pack has several (One Piece). */
   placing?: Placing | null;
+  /** Pokémon: this version is the holo print, so a "non holo" title is a cheaper card. */
+  holo?: boolean;
   /** Tags a title may carry that don't make it another version of this card. */
   looseTags?: string[];
   /** Ungraded US price of this version, and the versions of the card worth far more (One Piece). */
@@ -198,8 +200,10 @@ const NOT_A_GRADED_COPY: Array<[RegExp, string]> = [
 // Raw (ungraded) copies: what is not a single card, and conditions that
 // aren't near mint. Found in a live eBay raw search for Umbreon VMAX 215/203
 // (stickers, a rug, a blanket, binder inserts, fan art, a 'Damaged' copy).
+// "Legendary Collection" and similar are sets and products, not a collection for sale:
+// the bare word refused nearly every raw Legendary Collection sale (28 Dec 2026).
 const NOT_A_SINGLE_CARD: Array<[RegExp, string]> = [
-  [/\b(?:lot|bundle|set\s+of|x\s?[2-9]\b|[2-9]\s?x\b|cards?\s+lot|collection(?!\s+card))\b/i, "multi-card lot"],
+  [/\b(?:lot|bundle|set\s+of|x\s?[2-9]\b|[2-9]\s?x\b|cards?\s+lot|(?<!\b(?:legendary|classic|premium|special|trainer|figure|unown)\s+)collection(?!\s+card))\b/i, "multi-card lot"],
   [/\b(?:prox+y+|custom|orica|fan\s*art|fake|replica|metal\s+card|gold\s+card|reprint\s+card|novelty|collection\s+card|collectors?\s+card\s+(?:copy|art)|unofficial)\b/i, "not a genuine card"],
   [/\b(?:sticker|decal|rug|carpet|blanket|plush|poster|art\s+print|canvas|framed|frame|binder|insert|sleeves?|playmat|play\s+mat|figure|figurine|key\s*chain|keyring|pin\s+badge|magnet|mug|t-?shirt|hoodie|phone\s+case|card\s+case|display\s+case|stand|acrylic|coin|code\s+card|online\s+code|digital|jumbo|oversized|coaster|puzzle|lamp|light\s*box|empty|wrapper|booster\s+(?:pack|box)|sealed|etb|tin)\b/i, "not a single card (merchandise, accessory or sealed product)"],
   [/\b(?:signed|autograph\w*)\b/i, "signed copy (separate market)"],
@@ -555,6 +559,7 @@ export function judgeListing(target: CardTarget, row: SoldRow, mode: "graded" | 
   if (target.language === "english" && isJapanese) return reject("Japanese copy");
   if (target.language === "japanese" && !JAPANESE.test(title)) return reject("not marked as Japanese");
 
+  if (target.holo && /\bnon[\s-]*holo/i.test(title)) return reject("different version (listing says non-holo)");
   const tags = variantTagsIn(target.game, title);
   const missing = target.variantTags.filter((tag) => !tags.includes(tag) && !ONE_WAY_TAGS.has(tag));
   // A trainer card called "Master Ball" isn't a Master Ball foil.
@@ -710,6 +715,21 @@ export function rawLooksRight(rawMedian: number | null, reference: number | null
   }
   if (tenMedian != null && rawMedian >= tenMedian) return { ok: false, why: "not below a 10's price, which can't be right" };
   return { ok: true, why: null };
+}
+
+const DOUBT_MIN_SALES = 10;
+const DOUBT_MAX_REFERENCE_USD = 1000;
+
+/**
+ * Can this many sales outvote the reference price? 28 Dec 2026: TCGplayer had
+ * Dark Blastoise LC 4 at $400 while 40+ copies had sold around $60, and every one
+ * was dropped as "too cheap". Never for expensive cards, modern cards, or sales
+ * under a tenth of the reference: there the cheap copies are usually fakes.
+ */
+export function referenceLooksWrong(ownMedian: number | null, count: number, referenceUsd: number | null, older: boolean): boolean {
+  if (!older || ownMedian === null || !referenceUsd || referenceUsd > DOUBT_MAX_REFERENCE_USD || count < DOUBT_MIN_SALES) return false;
+  const ratio = ownMedian / referenceUsd;
+  return ratio >= 0.1 && ratio < 0.4;
 }
 
 export const RECENT_DAYS = 30;

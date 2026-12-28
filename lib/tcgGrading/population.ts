@@ -50,6 +50,8 @@ export function psaLookupQuery(card: CardResult, version?: CardVersion): string 
     const number = /-(\d+)$/.exec(card.number)?.[1] ?? card.number;
     return `${name} ${version.identityWords.join(" ")} ${number}`.slice(0, 300);
   }
+  // PSA calls the 1999 Base Set "Pokemon Game"; "Base Set" finds Base Set 2 and other products.
+  if (card.setName === "Base Set") return `Pokemon Game ${name}${/holo/i.test(version?.label ?? "") || /holo/i.test(card.rarity ?? "") ? "-Holo" : ""}`.slice(0, 300);
   const pattern = version?.variantTags.some((tag) => POKEMON_PATTERNS.includes(tag)) ? ` ${version.label}` : "";
   return `${card.setName} ${name} ${digits(card.number) ?? card.number}${pattern}`.slice(0, 300);
 }
@@ -63,6 +65,7 @@ export function psaLookupQuery(card: CardResult, version?: CardVersion): string 
 export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, version: CardVersion, language: "english" | "japanese"): PsaCandidate | null {
   const number = digits(card.number);
   const nameWords = card.name.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/)
+    .map((word) => (word === "e4" ? "4" : word))
     .filter((word) => word.length > 1 && !["ex", "gx", "v", "vmax", "vstar", "the", "of", "d", "with"].includes(word));
   const tags = version.variantTags;
   const setCode = card.game === "onepiece" ? /^([A-Z]+\d+)-/i.exec(card.number)?.[1]?.toUpperCase() ?? null : null;
@@ -71,6 +74,13 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
     const text = `${c.set ?? ""} ${c.variety ?? ""} ${c.subject ?? ""}`;
     const subject = (c.subject ?? "").toLowerCase();
     if (!c.number || digits(c.number) !== number) return false;
+    if (card.game === "pokemon") {
+      // Aquapolis and Skyridge number their holos separately: H2 is not card 2.
+      const holoNumber = (value: string) => /^0*H\d/i.test(value);
+      if (holoNumber(c.number) !== holoNumber(card.number)) return false;
+      // Other printings of Base Set (Base II, 1999-2000 Copyright, CD-ROM starter) have their own records.
+      if (card.setName === "Base Set" && !(/^Pokemon Game$/i.test((c.set ?? "").trim()) && /^(?:|1st Edition|Shadowless)$/i.test((c.variety ?? "").trim()))) return false;
+    }
     if (nameWords.length && !nameWords.every((word) => subject.includes(word))) return false;
     // One Piece starter cards live in PSA sets named "...Ultra Deck ST10-...", so "deck" only rules out Pokémon theme decks.
     if (NOT_THE_CARD.test(card.game === "onepiece" ? text.replace(/\b(?:ultra|ultimate|starter)\s+deck\b/gi, " ") : text)) return false;
@@ -122,10 +132,18 @@ export function choosePsaCard(candidates: PsaCandidate[], card: CardResult, vers
     const patterns = variantTagsIn("pokemon", where).filter((tag) => POKEMON_PATTERNS.includes(tag));
     if (POKEMON_PATTERNS.some((tag) => tags.includes(tag) !== patterns.includes(tag))) return false;
     if (!patterns.length && tags.includes("reverse-holo") !== isReverse) return false;
-    if (tags.includes("reprint")) return false; // reprint sets have their own PSA set names
+    // Reprint sets have their own PSA set names ("Pokemon XY Evolutions").
+    if (tags.includes("reprint") && !(c.set ?? "").toLowerCase().includes(card.setName.toLowerCase())) return false;
+    if (tags.includes("reprint") && c.variety) return false; // Prerelease, Staff...
     return true;
   });
-  return fits.length === 1 ? fits[0] : null;
+  if (fits.length < 2 || card.game !== "pokemon") return fits.length === 1 ? fits[0] : null;
+  // The holo and non-holo print of one number are separate records ("Dark Blastoise-Holo").
+  const holo = /holo/i.test(version.label) && !tags.includes("reverse-holo");
+  const inSet = fits.filter((c) => (c.set ?? "").toLowerCase().includes(card.setName.toLowerCase()));
+  const plain = (inSet.length ? inSet : fits).filter((c) => !c.variety);
+  const print = plain.filter((c) => /-holo\b/i.test(c.subject ?? "") === holo);
+  return print.length === 1 ? print[0] : null;
 }
 
 /** PSA grade counts -> odds of 10 / 9 / 8 / 7-or-lower, as whole percentages summing to 100. */
@@ -170,12 +188,13 @@ async function compsapi<T>(path: string, params: Record<string, string>, key: st
 export async function psaPopulation(key: string, card: CardResult, version: CardVersion, language: "english" | "japanese"): Promise<{ result: PopulationResult | null; cached: boolean; query: string }> {
   const query = psaLookupQuery(card, version);
   // "v2": matcher changed 10 Dec 2026 (promos, starter decks); older cached "no match" results are retried.
+  // Pokémon "v4": 28 Dec 2026, Base Set was matched to Base II and other printings.
   // One Piece "v3": versions sharing an image id got their own keys on 24 Dec 2026.
-  const cacheKey = await keyFor("pop", `${card.game === "onepiece" ? "v3" : "v2"}|${version.key}|${language}`);
+  const cacheKey = await keyFor("pop", `${card.game === "onepiece" ? "v3" : "v4"}|${version.key}|${language}`);
   const cached = await readJson<{ result: PopulationResult | null; fetchedAt: string }>(cacheKey);
   if (cached && Date.now() - Date.parse(cached.fetchedAt) < CACHE_DAYS * 86_400_000) return { result: cached.result, cached: true, query };
 
-  const lookup = await compsapi<{ results?: PsaCandidate[] }>("/lookup", { q: query, limit: "25" }, key);
+  const lookup = await compsapi<{ results?: PsaCandidate[] }>("/lookup", { q: query, limit: "50" }, key);
   const match = choosePsaCard(lookup.results ?? [], card, version, language);
   let result: PopulationResult | null = null;
   if (match) {

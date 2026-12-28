@@ -1031,3 +1031,39 @@ console.log("Mascot poses pass.");
   assert.equal(ok(regional("Participant"), finalist.replace("Finalist ", "")), true);
   console.log("Promo numbers, ball foils, prize levels and far-too-cheap slabs pass.");
 }
+
+// PSA records and raw sales that were wrong for a real 38-card collection (28 Dec 2026).
+{
+  const { choosePsaCard } = await import("../lib/tcgGrading/population.ts");
+  const { judgeListing } = await import("../lib/tcgGrading/listings.ts");
+  const card = (name, number, setName) => ({ game: "pokemon", id: "x", name, number, setName, rarity: null, image: null, versions: [] });
+  const version = (label, variantTags = []) => ({ key: "x|y", label, rawMarketUsd: null, variantTags });
+  const psa = (spec_id, subject, set, number, variety = null) => ({ spec_id, subject, set, number, variety });
+  const pick = (list, c, v) => choosePsaCard(list, c, v, "english")?.spec_id ?? null;
+  const mewtwo = [psa(1, "Mewtwo-Holo", "Pokemon Game Base II", "010"), psa(2, "Mewtwo-Holo", "Pokemon Game", "010"), psa(3, "Mewtwo-Holo", "Pokemon Game", "010", "1st Edition"), psa(4, "Mewtwo-Holo", "Pokemon Game", "010", "1999-2000 Copyright"), psa(5, "Mewtwo-Holo", "Pokemon Game", "010", "Shadowless")];
+  assert.equal(pick(mewtwo, card("Mewtwo", "10/102", "Base Set"), version("Unlimited Holo")), 2);
+  assert.equal(pick(mewtwo, card("Mewtwo", "10/102", "Base Set"), version("1st Edition", ["1st-edition"])), 3);
+  assert.equal(pick(mewtwo.slice(0, 1), card("Mewtwo", "10/102", "Base Set"), version("Unlimited Holo")), null);
+  const arcanine = [psa(1, "Arcanine-Reverse Foil", "Pokemon Aquapolis", "002"), psa(2, "Arcanine", "Pokemon Aquapolis", "002"), psa(3, "Arcanine-Holo", "Pokemon Aquapolis", "0H2")];
+  assert.equal(pick(arcanine, card("Arcanine", "2/147", "Aquapolis"), version("Normal")), 2);
+  const blastoise = [psa(1, "Dark Blastoise-Holo", "Pokemon Legendary Collection", "004"), psa(2, "Dark Blastoise", "Pokemon Legendary Collection", "004")];
+  assert.equal(pick(blastoise, card("Dark Blastoise", "4/110", "Legendary Collection"), version("Holo")), 1);
+  const evo = [psa(1, "Charizard-Holo", "Pokemon XY Evolutions", "011", "Prerelease"), psa(2, "Charizard-Holo", "Pokemon XY Evolutions", "011"), psa(3, "Charizard-Reverse Foil", "Pokemon XY Evolutions", "011")];
+  assert.equal(pick(evo, card("Charizard", "11/108", "Evolutions"), version("Holo", ["reprint"])), 2);
+  assert.equal(pick([psa(1, "Gallade 4 LV.X-Holo", "Pokemon Platinum Rising Rivals", "106")], card("Gallade E4 LV.X", "106/111", "Rising Rivals"), version("Holo")), 1);
+
+  const raw = (target, title) => judgeListing({ game: "pokemon", language: "english", printedTotal: 110, ...target }, { title, soldPrice: 150, soldCurrency: "USD", url: "https://www.ebay.com/itm/1", endedAt: "2026-12-01" }, "raw").used;
+  const geodude = { name: "Geodude", number: "77", variantTags: ["reverse-holo"] };
+  assert.equal(raw(geodude, "Geodude Legendary Collection Reverse Holo 77/110 Pokemon English Vintage"), true);
+  assert.equal(raw(geodude, "Geodude 77/110 Reverse Holo Pokemon card collection"), false);
+  const { referenceLooksWrong } = await import("../lib/tcgGrading/listings.ts");
+  assert.equal(referenceLooksWrong(60, 40, 400, true), true);
+  assert.equal(referenceLooksWrong(60, 40, 400, false), false, "modern cards keep the reference");
+  assert.equal(referenceLooksWrong(20, 40, 400, true), false, "a twentieth of the price is fakes");
+  assert.equal(referenceLooksWrong(200, 40, 2000, true), false, "expensive cards keep the reference");
+  assert.equal(referenceLooksWrong(60, 5, 400, true), false, "too few sales to outvote it");
+  const holo = { name: "Dark Blastoise", number: "4", variantTags: [], holo: true };
+  assert.equal(raw(holo, "Dark Blastoise 4/110 Legendary Collection Holo Rare"), true);
+  assert.equal(raw(holo, "Dark Blastoise 4/110 Legendary Collection Non-Holo"), false);
+  console.log("PSA records and Legendary Collection raw sales pass.");
+}
